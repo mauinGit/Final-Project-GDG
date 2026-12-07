@@ -19,11 +19,14 @@ var (
 	ErrIllegalTransition = errors.New("perubahan status tidak diperbolehkan")
 	ErrNotEditable       = errors.New("pesanan hanya bisa diubah saat masih pending")
 	ErrInvalidDateFilter = errors.New("format tanggal harus YYYY-MM-DD")
-	ErrMenuNotExist       = errors.New("menu yang dipesan tidak ditemukan")
-	ErrInvalidPayment     = errors.New("metode pembayaran harus 'cash' atau 'non_cash'")
-	ErrDiscountNegative   = errors.New("diskon tidak boleh negatif")
-	ErrDiscountTooLarge   = errors.New("diskon tidak boleh melebihi subtotal")
-	ErrInsufficientPaid   = errors.New("uang yang diterima kurang dari total tagihan")
+	ErrMenuNotExist      = errors.New("menu yang dipesan tidak ditemukan")
+	ErrInvalidPayment    = errors.New("metode pembayaran harus 'cash' atau 'non_cash'")
+	ErrDiscountNegative  = errors.New("diskon tidak boleh negatif")
+	ErrDiscountTooLarge  = errors.New("diskon tidak boleh melebihi subtotal")
+	ErrInsufficientPaid  = errors.New("uang yang diterima kurang dari total tagihan")
+	ErrMenuInactive      = errors.New("menu sedang tidak tersedia")
+	ErrVariantRequired   = errors.New("pilih varian untuk menu ini")
+	ErrVariantNotExist   = errors.New("varian yang dipilih tidak tersedia")
 )
 
 type OrderStore interface {
@@ -93,14 +96,48 @@ func (s *OrderService) CreateOrder(ctx context.Context, in CreateOrderInput) (*m
 			return nil, fmt.Errorf("%w (id: %d)", ErrMenuNotExist, it.MenuItemID)
 		}
 
+		if !menu.IsActive {
+			return nil, fmt.Errorf("%w: %s", ErrMenuInactive, menu.Name)
+		}
+
+		price := menu.Price
+		var variantID *int64
+		variantName := ""
+		activeVariants := 0
+		for _, v := range menu.Variants {
+			if v.IsActive {
+				activeVariants++
+			}
+		}
+		if it.VariantID != nil && *it.VariantID > 0 {
+			var chosen *models.MenuVariant
+			for vi := range menu.Variants {
+				if menu.Variants[vi].ID == *it.VariantID {
+					chosen = &menu.Variants[vi]
+					break
+				}
+			}
+			if chosen == nil || !chosen.IsActive {
+				return nil, fmt.Errorf("%w (%s)", ErrVariantNotExist, menu.Name)
+			}
+			price = chosen.EffectivePrice(menu.Price)
+			id := chosen.ID
+			variantID = &id
+			variantName = chosen.Name
+		} else if activeVariants > 0 {
+			return nil, fmt.Errorf("%w: %s", ErrVariantRequired, menu.Name)
+		}
+
 		items[i] = models.OrderItem{
 			MenuItemID:   menu.ID,
-			MenuName:     menu.Name,  // snapshot nama
-			PriceAtOrder: menu.Price, // snapshot harga
+			MenuName:     menu.Name, // snapshot nama
+			VariantID:    variantID,
+			VariantName:  variantName, // snapshot nama varian
+			PriceAtOrder: price,       // snapshot harga
 			Quantity:     it.Quantity,
-			Note:         it.Note,
+			Note:         strings.TrimSpace(it.Note),
 		}
-		subtotal += menu.Price * it.Quantity
+		subtotal += price * it.Quantity
 	}
 
 	if in.Discount > subtotal {
@@ -225,7 +262,8 @@ func isValidStatus(status string) bool {
 func isAllowedTransition(from, to string) bool {
 	switch from {
 	case models.StatusPending:
-		return to == models.StatusCooking || to == models.StatusCancelled
+		// Pembatalan hanya lewat CancelOrder (khusus kasir), bukan lewat ubah status oleh koki.
+		return to == models.StatusCooking
 	case models.StatusCooking:
 		return to == models.StatusDone
 	default:

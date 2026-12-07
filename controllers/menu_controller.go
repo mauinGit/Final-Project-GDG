@@ -3,7 +3,6 @@ package controllers
 import (
 	"errors"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -20,183 +19,397 @@ func NewMenuController(svc *service.MenuService) *MenuController {
 	return &MenuController{svc: svc}
 }
 
-type menuRequest struct {
-	Name     string  `json:"name" binding:"required"`
-	Price    int     `json:"price"`
-	Category string  `json:"category" binding:"required"`
-	ImageURL *string `json:"image_url"`
+type categoryRequest struct {
+	Name string `json:"name"`
 }
 
-// Create godoc
-// @Summary      Tambah menu baru
-// @Description  Hanya kasir yang boleh menambah menu. Nama menu unik tanpa peduli huruf besar-kecil.
-// @Tags         menu
-// @Accept       json
-// @Produce      json
-// @Security     BearerAuth
-// @Param        request body menuRequest true "Data menu"
-// @Success      201 {object} models.MenuItem
-// @Failure      401 {object} map[string]string "Token tidak valid"
-// @Failure      403 {object} map[string]string "Bukan kasir"
-// @Failure      409 {object} map[string]string "Nama menu sudah dipakai"
-// @Failure      422 {object} map[string]string "Data tidak valid"
-// @Router       /menu [post]
-func (ctrl *MenuController) Create(c *gin.Context) {
-	var req menuRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
+type menuRequest struct {
+	CategoryID int64  `json:"category_id"`
+	Name       string `json:"name"`
+	Price      *int   `json:"price"`
+}
 
-	item := &models.MenuItem{
-		Name:     req.Name,
-		Price:    req.Price,
-		Category: req.Category,
-		ImageURL: req.ImageURL,
-	}
+type variantRequest struct {
+	Name  string `json:"name"`
+	Price *int   `json:"price"` // kosong/null = ikut harga menu
+}
 
-	if err := ctrl.svc.Create(c.Request.Context(), item); err != nil {
-		writeMenuError(c, err)
-		return
-	}
+type activeRequest struct {
+	IsActive *bool `json:"is_active" binding:"required"`
+}
 
-	c.JSON(http.StatusCreated, item)
+type orderRequest struct {
+	IDs []int64 `json:"ids" binding:"required"`
+}
+
+type menuOrderRequest struct {
+	CategoryID int64   `json:"category_id" binding:"required"`
+	IDs        []int64 `json:"ids" binding:"required"`
 }
 
 // List godoc
-// @Summary      Daftar menu
-// @Description  Menampilkan seluruh menu, bisa disaring per kategori. Kasir dan koki sama-sama boleh mengakses.
+// @Summary      Daftar menu per kategori
+// @Description  Kategori terurut beserta menu dan variannya. Tanpa ?all=1 hanya menu dan varian aktif (untuk halaman pesanan).
 // @Tags         menu
 // @Produce      json
-// @Security     BearerAuth
-// @Param        category query string false "Saring berdasarkan kategori"
-// @Success      200 {array} models.MenuItem
-// @Failure      401 {object} map[string]string "Token tidak valid"
+// @Param        all query int false "1 = sertakan menu dan varian nonaktif"
+// @Success      200 {array} models.Category
 // @Router       /menu [get]
 func (ctrl *MenuController) List(c *gin.Context) {
-	items, err := ctrl.svc.List(c.Request.Context(), c.Query("category"))
+	cats, err := ctrl.svc.List(c.Request.Context(), c.Query("all") == "1")
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal mengambil daftar menu"})
+		serverError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, items)
+	c.JSON(http.StatusOK, cats)
 }
 
-// GetByID godoc
-// @Summary      Detail satu menu
-// @Tags         menu
-// @Produce      json
-// @Security     BearerAuth
-// @Param        id path int true "ID menu"
-// @Success      200 {object} models.MenuItem
-// @Failure      400 {object} map[string]string "ID tidak valid"
-// @Failure      401 {object} map[string]string "Token tidak valid"
-// @Failure      404 {object} map[string]string "Menu tidak ditemukan"
-// @Router       /menu/{id} [get]
-func (ctrl *MenuController) GetByID(c *gin.Context) {
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "id tidak valid"})
-		return
-	}
+// ---------------------------------------------------------------- kategori
 
-	item, err := ctrl.svc.GetByID(c.Request.Context(), id)
-	if err != nil {
-		writeMenuError(c, err)
-		return
-	}
-	c.JSON(http.StatusOK, item)
-}
-
-// Update godoc
-// @Summary      Ubah data menu
-// @Description  Hanya kasir yang boleh mengubah menu.
-// @Tags         menu
-// @Accept       json
-// @Produce      json
-// @Security     BearerAuth
-// @Param        id path int true "ID menu"
-// @Param        request body menuRequest true "Data menu"
-// @Success      200 {object} models.MenuItem
-// @Failure      400 {object} map[string]string "ID atau input tidak valid"
-// @Failure      403 {object} map[string]string "Bukan kasir"
-// @Failure      404 {object} map[string]string "Menu tidak ditemukan"
-// @Failure      409 {object} map[string]string "Nama menu sudah dipakai"
-// @Failure      422 {object} map[string]string "Data tidak valid"
-// @Router       /menu/{id} [patch]
-func (ctrl *MenuController) Update(c *gin.Context) {
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "id tidak valid"})
-		return
-	}
-
-	var req menuRequest
+// CreateCategory godoc
+// @Summary  Tambah kategori
+// @Tags     menu
+// @Accept   json
+// @Param    request body categoryRequest true "Nama kategori"
+// @Success  201 {object} models.Category
+// @Router   /categories [post]
+func (ctrl *MenuController) CreateCategory(c *gin.Context) {
+	var req categoryRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		badInput(c)
 		return
 	}
-
-	item := &models.MenuItem{
-		ID:       id,
-		Name:     req.Name,
-		Price:    req.Price,
-		Category: req.Category,
-		ImageURL: req.ImageURL,
-	}
-
-	if err := ctrl.svc.Update(c.Request.Context(), item); err != nil {
+	cat := &models.Category{Name: req.Name}
+	if err := ctrl.svc.CreateCategory(c.Request.Context(), cat); err != nil {
 		writeMenuError(c, err)
 		return
 	}
-	c.JSON(http.StatusOK, item)
+	c.JSON(http.StatusCreated, cat)
 }
 
-// Delete godoc
-// @Summary      Hapus menu
-// @Description  Menu yang sudah pernah dipesan tidak bisa dihapus demi menjaga riwayat transaksi.
-// @Tags         menu
-// @Produce      json
-// @Security     BearerAuth
-// @Param        id path int true "ID menu"
-// @Success      204 "Berhasil dihapus"
-// @Failure      400 {object} map[string]string "ID tidak valid"
-// @Failure      403 {object} map[string]string "Bukan kasir"
-// @Failure      404 {object} map[string]string "Menu tidak ditemukan"
-// @Failure      409 {object} map[string]string "Menu sudah pernah dipesan"
-// @Router       /menu/{id} [delete]
-func (ctrl *MenuController) Delete(c *gin.Context) {
-	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "id tidak valid"})
+// UpdateCategory godoc
+// @Summary  Ubah nama kategori
+// @Tags     menu
+// @Param    id path int true "ID kategori"
+// @Param    request body categoryRequest true "Nama kategori"
+// @Success  200 {object} models.Category
+// @Router   /categories/{id} [patch]
+func (ctrl *MenuController) UpdateCategory(c *gin.Context) {
+	id, ok := paramID(c)
+	if !ok {
 		return
 	}
+	var req categoryRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		badInput(c)
+		return
+	}
+	cat := &models.Category{ID: id, Name: req.Name}
+	if err := ctrl.svc.UpdateCategory(c.Request.Context(), cat); err != nil {
+		writeMenuError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, cat)
+}
 
-	if err := ctrl.svc.Delete(c.Request.Context(), id); err != nil {
+// DeleteCategory godoc
+// @Summary      Hapus kategori
+// @Description  Ditolak jika kategori masih berisi menu.
+// @Tags         menu
+// @Param        id path int true "ID kategori"
+// @Success      204
+// @Failure      409 {object} map[string]string
+// @Router       /categories/{id} [delete]
+func (ctrl *MenuController) DeleteCategory(c *gin.Context) {
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	if err := ctrl.svc.DeleteCategory(c.Request.Context(), id); err != nil {
 		writeMenuError(c, err)
 		return
 	}
 	c.Status(http.StatusNoContent)
 }
 
-// writeMenuError menerjemahkan error domain menjadi status HTTP yang sesuai.
+// ReorderCategories godoc
+// @Summary      Simpan urutan kategori
+// @Description  ids berisi semua ID kategori dalam urutan baru.
+// @Tags         menu
+// @Param        request body orderRequest true "Urutan baru"
+// @Success      204
+// @Router       /categories/order [put]
+func (ctrl *MenuController) ReorderCategories(c *gin.Context) {
+	var req orderRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		badInput(c)
+		return
+	}
+	if err := ctrl.svc.ReorderCategories(c.Request.Context(), req.IDs); err != nil {
+		writeMenuError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// ---------------------------------------------------------------- menu
+
+func (req menuRequest) toModel(id int64) *models.MenuItem {
+	price := -1 // kosong dianggap tidak valid
+	if req.Price != nil {
+		price = *req.Price
+	}
+	return &models.MenuItem{ID: id, CategoryID: req.CategoryID, Name: req.Name, Price: price}
+}
+
+// CreateMenu godoc
+// @Summary  Tambah menu
+// @Tags     menu
+// @Param    request body menuRequest true "Data menu"
+// @Success  201 {object} models.MenuItem
+// @Router   /menu [post]
+func (ctrl *MenuController) CreateMenu(c *gin.Context) {
+	var req menuRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		badInput(c)
+		return
+	}
+	m := req.toModel(0)
+	if err := ctrl.svc.CreateMenu(c.Request.Context(), m); err != nil {
+		writeMenuError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, m)
+}
+
+// GetMenu godoc
+// @Summary  Detail menu
+// @Tags     menu
+// @Param    id path int true "ID menu"
+// @Success  200 {object} models.MenuItem
+// @Router   /menu/{id} [get]
+func (ctrl *MenuController) GetMenu(c *gin.Context) {
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	m, err := ctrl.svc.GetMenu(c.Request.Context(), id)
+	if err != nil {
+		writeMenuError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, m)
+}
+
+// UpdateMenu godoc
+// @Summary  Ubah menu
+// @Tags     menu
+// @Param    id path int true "ID menu"
+// @Param    request body menuRequest true "Data menu"
+// @Success  200 {object} models.MenuItem
+// @Router   /menu/{id} [patch]
+func (ctrl *MenuController) UpdateMenu(c *gin.Context) {
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	var req menuRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		badInput(c)
+		return
+	}
+	m := req.toModel(id)
+	if err := ctrl.svc.UpdateMenu(c.Request.Context(), m); err != nil {
+		writeMenuError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, m)
+}
+
+// DeleteMenu godoc
+// @Summary      Hapus menu
+// @Description  Soft delete: menu hilang dari daftar, riwayat pesanan tetap utuh.
+// @Tags         menu
+// @Param        id path int true "ID menu"
+// @Success      204
+// @Router       /menu/{id} [delete]
+func (ctrl *MenuController) DeleteMenu(c *gin.Context) {
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	if err := ctrl.svc.DeleteMenu(c.Request.Context(), id); err != nil {
+		writeMenuError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// SetMenuActive godoc
+// @Summary  Aktifkan atau nonaktifkan menu
+// @Tags     menu
+// @Param    id path int true "ID menu"
+// @Param    request body activeRequest true "Status aktif"
+// @Success  204
+// @Router   /menu/{id}/active [patch]
+func (ctrl *MenuController) SetMenuActive(c *gin.Context) {
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	var req activeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		badInput(c)
+		return
+	}
+	if err := ctrl.svc.SetMenuActive(c.Request.Context(), id, *req.IsActive); err != nil {
+		writeMenuError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// ReorderMenus godoc
+// @Summary      Simpan urutan menu dalam satu kategori
+// @Tags         menu
+// @Param        request body menuOrderRequest true "Kategori dan urutan baru"
+// @Success      204
+// @Router       /menu/order [put]
+func (ctrl *MenuController) ReorderMenus(c *gin.Context) {
+	var req menuOrderRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		badInput(c)
+		return
+	}
+	if err := ctrl.svc.ReorderMenus(c.Request.Context(), req.CategoryID, req.IDs); err != nil {
+		writeMenuError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// ---------------------------------------------------------------- varian
+
+// CreateVariant godoc
+// @Summary  Tambah varian menu
+// @Tags     menu
+// @Param    id path int true "ID menu"
+// @Param    request body variantRequest true "Data varian"
+// @Success  201 {object} models.MenuVariant
+// @Router   /menu/{id}/variants [post]
+func (ctrl *MenuController) CreateVariant(c *gin.Context) {
+	menuID, ok := paramID(c)
+	if !ok {
+		return
+	}
+	var req variantRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		badInput(c)
+		return
+	}
+	v := &models.MenuVariant{MenuItemID: menuID, Name: req.Name, Price: req.Price}
+	if err := ctrl.svc.CreateVariant(c.Request.Context(), v); err != nil {
+		writeMenuError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, v)
+}
+
+// UpdateVariant godoc
+// @Summary  Ubah varian
+// @Tags     menu
+// @Param    id path int true "ID varian"
+// @Param    request body variantRequest true "Data varian"
+// @Success  200 {object} models.MenuVariant
+// @Router   /variants/{id} [patch]
+func (ctrl *MenuController) UpdateVariant(c *gin.Context) {
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	var req variantRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		badInput(c)
+		return
+	}
+	v := &models.MenuVariant{ID: id, Name: req.Name, Price: req.Price}
+	if err := ctrl.svc.UpdateVariant(c.Request.Context(), v); err != nil {
+		writeMenuError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, v)
+}
+
+// DeleteVariant godoc
+// @Summary  Hapus varian
+// @Tags     menu
+// @Param    id path int true "ID varian"
+// @Success  204
+// @Router   /variants/{id} [delete]
+func (ctrl *MenuController) DeleteVariant(c *gin.Context) {
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	if err := ctrl.svc.DeleteVariant(c.Request.Context(), id); err != nil {
+		writeMenuError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// SetVariantActive godoc
+// @Summary  Aktifkan atau nonaktifkan varian
+// @Tags     menu
+// @Param    id path int true "ID varian"
+// @Param    request body activeRequest true "Status aktif"
+// @Success  204
+// @Router   /variants/{id}/active [patch]
+func (ctrl *MenuController) SetVariantActive(c *gin.Context) {
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	var req activeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		badInput(c)
+		return
+	}
+	if err := ctrl.svc.SetVariantActive(c.Request.Context(), id, *req.IsActive); err != nil {
+		writeMenuError(c, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// writeMenuError menerjemahkan error domain menjadi status HTTP dan pesan yang mudah dipahami.
 func writeMenuError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, repository.ErrMenuItemNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
-
-	case errors.Is(err, service.ErrMenuNameTaken):
+		c.JSON(http.StatusNotFound, gin.H{"error": "Menu tidak ditemukan"})
+	case errors.Is(err, repository.ErrCategoryNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "Kategori tidak ditemukan"})
+	case errors.Is(err, repository.ErrVariantNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "Varian tidak ditemukan"})
+	case errors.Is(err, repository.ErrCategoryNotEmpty):
+		c.JSON(http.StatusConflict, gin.H{"error": "Kategori masih berisi menu. Pindahkan atau hapus menunya dulu."})
+	case errors.Is(err, repository.ErrInvalidOrderList):
+		c.JSON(http.StatusConflict, gin.H{"error": "Daftar menu sudah berubah. Muat ulang halaman lalu coba lagi."})
+	case errors.Is(err, service.ErrCategoryNameTaken),
+		errors.Is(err, service.ErrMenuNameTaken),
+		errors.Is(err, service.ErrVariantNameTaken):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-
-	case errors.Is(err, service.ErrMenuInUse):
-		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
-
-	case errors.Is(err, service.ErrMenuNameRequired),
+	case errors.Is(err, service.ErrCategoryNameRequired),
+		errors.Is(err, service.ErrCategoryNameTooLong),
+		errors.Is(err, service.ErrMenuNameRequired),
+		errors.Is(err, service.ErrMenuNameTooLong),
 		errors.Is(err, service.ErrMenuCategoryEmpty),
-		errors.Is(err, service.ErrMenuPriceInvalid):
+		errors.Is(err, service.ErrMenuPriceInvalid),
+		errors.Is(err, service.ErrVariantNameRequired),
+		errors.Is(err, service.ErrVariantNameTooLong),
+		errors.Is(err, service.ErrOrderListEmpty):
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
-
 	default:
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "terjadi kesalahan internal"})
+		serverError(c, err)
 	}
 }

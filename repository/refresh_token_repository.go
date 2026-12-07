@@ -19,6 +19,7 @@ type RefreshToken struct {
 	ExpiresAt time.Time
 	UsedAt    *time.Time
 	RevokedAt *time.Time
+	Remember  bool
 	CreatedAt time.Time
 }
 
@@ -30,23 +31,23 @@ func NewRefreshTokenRepository(db *pgxpool.Pool) *RefreshTokenRepository {
 	return &RefreshTokenRepository{db: db}
 }
 
-func (r *RefreshTokenRepository) Create(ctx context.Context, userID int64, tokenHash string, expiresAt time.Time) error {
-	query := `INSERT INTO refresh_tokens (user_id, token_hash, expires_at)
-	          VALUES ($1, $2, $3)`
-	if _, err := r.db.Exec(ctx, query, userID, tokenHash, expiresAt); err != nil {
+func (r *RefreshTokenRepository) Create(ctx context.Context, userID int64, tokenHash string, expiresAt time.Time, remember bool) error {
+	query := `INSERT INTO refresh_tokens (user_id, token_hash, expires_at, remember)
+	          VALUES ($1, $2, $3, $4)`
+	if _, err := r.db.Exec(ctx, query, userID, tokenHash, expiresAt, remember); err != nil {
 		return fmt.Errorf("gagal menyimpan refresh token: %w", err)
 	}
 	return nil
 }
 
 func (r *RefreshTokenRepository) FindByHash(ctx context.Context, tokenHash string) (*RefreshToken, error) {
-	query := `SELECT id, user_id, token_hash, expires_at, used_at, revoked_at, created_at
+	query := `SELECT id, user_id, token_hash, expires_at, used_at, revoked_at, remember, created_at
 	          FROM refresh_tokens WHERE token_hash = $1`
 
 	var t RefreshToken
 	err := r.db.QueryRow(ctx, query, tokenHash).Scan(
 		&t.ID, &t.UserID, &t.TokenHash, &t.ExpiresAt,
-		&t.UsedAt, &t.RevokedAt, &t.CreatedAt,
+		&t.UsedAt, &t.RevokedAt, &t.Remember, &t.CreatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrRefreshTokenNotFound
@@ -57,13 +58,15 @@ func (r *RefreshTokenRepository) FindByHash(ctx context.Context, tokenHash strin
 	return &t, nil
 }
 
-// MarkUsed menandai token sudah ditukar.
-func (r *RefreshTokenRepository) MarkUsed(ctx context.Context, id int64) error {
-	query := `UPDATE refresh_tokens SET used_at = now() WHERE id = $1`
-	if _, err := r.db.Exec(ctx, query, id); err != nil {
-		return fmt.Errorf("gagal menandai token terpakai: %w", err)
+// MarkUsed menandai token sudah ditukar. Mengembalikan false jika token sudah
+// lebih dulu ditandai oleh permintaan lain (dua tab memperbarui sesi bersamaan).
+func (r *RefreshTokenRepository) MarkUsed(ctx context.Context, id int64) (bool, error) {
+	query := `UPDATE refresh_tokens SET used_at = now() WHERE id = $1 AND used_at IS NULL`
+	tag, err := r.db.Exec(ctx, query, id)
+	if err != nil {
+		return false, fmt.Errorf("gagal menandai token terpakai: %w", err)
 	}
-	return nil
+	return tag.RowsAffected() == 1, nil
 }
 
 // Revoke mencabut satu token (dipakai saat logout).

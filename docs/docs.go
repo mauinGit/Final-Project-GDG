@@ -15,14 +15,9 @@ const docTemplate = `{
     "host": "{{.Host}}",
     "basePath": "{{.BasePath}}",
     "paths": {
-        "/auth/logout": {
+        "/auth/login": {
             "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Mencabut refresh token sehingga tidak bisa dipakai lagi.",
+                "description": "Memeriksa username dan kata sandi, lalu menulis cookie sesi (HttpOnly). remember=true membuat sesi bertahan 30 hari.",
                 "consumes": [
                     "application/json"
                 ],
@@ -32,33 +27,28 @@ const docTemplate = `{
                 "tags": [
                     "auth"
                 ],
-                "summary": "Keluar dari sesi",
+                "summary": "Masuk",
                 "parameters": [
                     {
-                        "description": "Refresh token yang dicabut",
+                        "description": "Username dan kata sandi",
                         "name": "request",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/controllers.refreshRequest"
+                            "$ref": "#/definitions/controllers.loginRequest"
                         }
                     }
                 ],
                 "responses": {
-                    "204": {
-                        "description": "Berhasil keluar"
-                    },
-                    "400": {
-                        "description": "Input tidak valid",
+                    "200": {
+                        "description": "role dan halaman tujuan",
                         "schema": {
                             "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "additionalProperties": true
                         }
                     },
                     "401": {
-                        "description": "Token tidak valid",
+                        "description": "Username atau kata sandi salah",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -69,40 +59,75 @@ const docTemplate = `{
                 }
             }
         },
+        "/auth/logout": {
+            "post": {
+                "description": "Mencabut sesi di perangkat ini dan menghapus cookie.",
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Keluar",
+                "responses": {
+                    "204": {
+                        "description": "Berhasil keluar"
+                    }
+                }
+            }
+        },
         "/auth/me": {
             "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Mengembalikan identitas pemilik access token yang sedang dipakai.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "auth"
                 ],
-                "summary": "Info pengguna saat ini",
+                "summary": "Pengguna saat ini",
                 "responses": {
                     "200": {
-                        "description": "Data pengguna",
+                        "description": "OK",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": true
+                            "$ref": "#/definitions/models.User"
                         }
                     },
                     "401": {
-                        "description": "Token tidak valid",
+                        "description": "Unauthorized",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
                                 "type": "string"
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/auth/password": {
+            "post": {
+                "description": "Setelah berhasil, semua sesi akun ini berakhir dan pengguna perlu masuk lagi.",
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "auth"
+                ],
+                "summary": "Ganti kata sandi sendiri",
+                "parameters": [
+                    {
+                        "description": "Kata sandi lama dan baru",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/controllers.changePasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
                     },
-                    "404": {
-                        "description": "Pengguna tidak ditemukan",
+                    "422": {
+                        "description": "Unprocessable Entity",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -115,52 +140,148 @@ const docTemplate = `{
         },
         "/auth/refresh": {
             "post": {
-                "description": "Menukar refresh token dengan pasangan token baru. Jika refresh token yang sudah pernah dipakai dikirim ulang, seluruh sesi pengguna dicabut.",
-                "consumes": [
-                    "application/json"
-                ],
+                "description": "Menukar refresh token di cookie dengan pasangan token baru.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "auth"
                 ],
-                "summary": "Perbarui access token",
-                "parameters": [
-                    {
-                        "description": "Refresh token",
-                        "name": "request",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/controllers.refreshRequest"
-                        }
-                    }
-                ],
+                "summary": "Perbarui sesi",
                 "responses": {
                     "200": {
-                        "description": "Token baru diterbitkan",
+                        "description": "OK",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
                         }
                     },
-                    "400": {
-                        "description": "Input tidak valid",
+                    "401": {
+                        "description": "Sesi tidak berlaku",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
                                 "type": "string"
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/categories": {
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "menu"
+                ],
+                "summary": "Tambah kategori",
+                "parameters": [
+                    {
+                        "description": "Nama kategori",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/controllers.categoryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/models.Category"
+                        }
+                    }
+                }
+            }
+        },
+        "/categories/order": {
+            "put": {
+                "description": "ids berisi semua ID kategori dalam urutan baru.",
+                "tags": [
+                    "menu"
+                ],
+                "summary": "Simpan urutan kategori",
+                "parameters": [
+                    {
+                        "description": "Urutan baru",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/controllers.orderRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/categories/{id}": {
+            "delete": {
+                "description": "Ditolak jika kategori masih berisi menu.",
+                "tags": [
+                    "menu"
+                ],
+                "summary": "Hapus kategori",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID kategori",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
                     },
-                    "401": {
-                        "description": "Token tidak valid, kedaluwarsa, atau sesi dicabut",
+                    "409": {
+                        "description": "Conflict",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "menu"
+                ],
+                "summary": "Ubah nama kategori",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID kategori",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Nama kategori",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/controllers.categoryRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.Category"
                         }
                     }
                 }
@@ -189,24 +310,19 @@ const docTemplate = `{
         },
         "/menu": {
             "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Menampilkan seluruh menu, bisa disaring per kategori. Kasir dan koki sama-sama boleh mengakses.",
+                "description": "Kategori terurut beserta menu dan variannya. Tanpa ?all=1 hanya menu dan varian aktif (untuk halaman pesanan).",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "menu"
                 ],
-                "summary": "Daftar menu",
+                "summary": "Daftar menu per kategori",
                 "parameters": [
                     {
-                        "type": "string",
-                        "description": "Saring berdasarkan kategori",
-                        "name": "category",
+                        "type": "integer",
+                        "description": "1 = sertakan menu dan varian nonaktif",
+                        "name": "all",
                         "in": "query"
                     }
                 ],
@@ -216,38 +332,17 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/models.MenuItem"
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Token tidak valid",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
+                                "$ref": "#/definitions/models.Category"
                             }
                         }
                     }
                 }
             },
             "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Hanya kasir yang boleh menambah menu. Nama menu unik tanpa peduli huruf besar-kecil.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
                 "tags": [
                     "menu"
                 ],
-                "summary": "Tambah menu baru",
+                "summary": "Tambah menu",
                 "parameters": [
                     {
                         "description": "Data menu",
@@ -265,60 +360,40 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/models.MenuItem"
                         }
-                    },
-                    "401": {
-                        "description": "Token tidak valid",
+                    }
+                }
+            }
+        },
+        "/menu/order": {
+            "put": {
+                "tags": [
+                    "menu"
+                ],
+                "summary": "Simpan urutan menu dalam satu kategori",
+                "parameters": [
+                    {
+                        "description": "Kategori dan urutan baru",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/controllers.menuOrderRequest"
                         }
-                    },
-                    "403": {
-                        "description": "Bukan kasir",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Nama menu sudah dipakai",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "Data tidak valid",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
                     }
                 }
             }
         },
         "/menu/{id}": {
             "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "produces": [
-                    "application/json"
-                ],
                 "tags": [
                     "menu"
                 ],
-                "summary": "Detail satu menu",
+                "summary": "Detail menu",
                 "parameters": [
                     {
                         "type": "integer",
@@ -334,46 +409,11 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/models.MenuItem"
                         }
-                    },
-                    "400": {
-                        "description": "ID tidak valid",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Token tidak valid",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Menu tidak ditemukan",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
                     }
                 }
             },
             "delete": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Menu yang sudah pernah dipesan tidak bisa dihapus demi menjaga riwayat transaksi.",
-                "produces": [
-                    "application/json"
-                ],
+                "description": "Soft delete: menu hilang dari daftar, riwayat pesanan tetap utuh.",
                 "tags": [
                     "menu"
                 ],
@@ -389,63 +429,15 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "204": {
-                        "description": "Berhasil dihapus"
-                    },
-                    "400": {
-                        "description": "ID tidak valid",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Bukan kasir",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Menu tidak ditemukan",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Menu sudah pernah dipesan",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
+                        "description": "No Content"
                     }
                 }
             },
             "patch": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Hanya kasir yang boleh mengubah menu.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
                 "tags": [
                     "menu"
                 ],
-                "summary": "Ubah data menu",
+                "summary": "Ubah menu",
                 "parameters": [
                     {
                         "type": "integer",
@@ -470,50 +462,70 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/models.MenuItem"
                         }
+                    }
+                }
+            }
+        },
+        "/menu/{id}/active": {
+            "patch": {
+                "tags": [
+                    "menu"
+                ],
+                "summary": "Aktifkan atau nonaktifkan menu",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID menu",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
                     },
-                    "400": {
-                        "description": "ID atau input tidak valid",
+                    {
+                        "description": "Status aktif",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/controllers.activeRequest"
                         }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
+        "/menu/{id}/variants": {
+            "post": {
+                "tags": [
+                    "menu"
+                ],
+                "summary": "Tambah varian menu",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID menu",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
                     },
-                    "403": {
-                        "description": "Bukan kasir",
+                    {
+                        "description": "Data varian",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/controllers.variantRequest"
                         }
-                    },
-                    "404": {
-                        "description": "Menu tidak ditemukan",
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
                         "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "409": {
-                        "description": "Nama menu sudah dipakai",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "422": {
-                        "description": "Data tidak valid",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "$ref": "#/definitions/models.MenuVariant"
                         }
                     }
                 }
@@ -551,6 +563,12 @@ const docTemplate = `{
                         "type": "string",
                         "description": "Saring tanggal, format YYYY-MM-DD",
                         "name": "date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "1 = hanya Menunggu dan Sedang Dimasak, urut dari yang paling lama",
+                        "name": "active",
                         "in": "query"
                     },
                     {
@@ -946,9 +964,193 @@ const docTemplate = `{
                     }
                 }
             }
+        },
+        "/users": {
+            "get": {
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Daftar akun Koki",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/models.User"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/users/{id}/password": {
+            "put": {
+                "consumes": [
+                    "application/json"
+                ],
+                "tags": [
+                    "users"
+                ],
+                "summary": "Atur ulang kata sandi akun Koki",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID akun Koki",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Kata sandi baru",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/controllers.resetPasswordRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "403": {
+                        "description": "Bukan akun Koki",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/variants/{id}": {
+            "delete": {
+                "tags": [
+                    "menu"
+                ],
+                "summary": "Hapus varian",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID varian",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            },
+            "patch": {
+                "tags": [
+                    "menu"
+                ],
+                "summary": "Ubah varian",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID varian",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Data varian",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/controllers.variantRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.MenuVariant"
+                        }
+                    }
+                }
+            }
+        },
+        "/variants/{id}/active": {
+            "patch": {
+                "tags": [
+                    "menu"
+                ],
+                "summary": "Aktifkan atau nonaktifkan varian",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID varian",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Status aktif",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/controllers.activeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
         }
     },
     "definitions": {
+        "controllers.activeRequest": {
+            "type": "object",
+            "required": [
+                "is_active"
+            ],
+            "properties": {
+                "is_active": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "controllers.categoryRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "controllers.changePasswordRequest": {
+            "type": "object",
+            "required": [
+                "current_password",
+                "new_password"
+            ],
+            "properties": {
+                "current_password": {
+                    "type": "string"
+                },
+                "new_password": {
+                    "type": "string"
+                }
+            }
+        },
         "controllers.createOrderRequest": {
             "type": "object",
             "required": [
@@ -978,18 +1180,47 @@ const docTemplate = `{
                 }
             }
         },
-        "controllers.menuRequest": {
+        "controllers.loginRequest": {
             "type": "object",
             "required": [
-                "category",
-                "name"
+                "password",
+                "username"
             ],
             "properties": {
-                "category": {
+                "password": {
                     "type": "string"
                 },
-                "image_url": {
+                "remember": {
+                    "type": "boolean"
+                },
+                "username": {
                     "type": "string"
+                }
+            }
+        },
+        "controllers.menuOrderRequest": {
+            "type": "object",
+            "required": [
+                "category_id",
+                "ids"
+            ],
+            "properties": {
+                "category_id": {
+                    "type": "integer"
+                },
+                "ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "controllers.menuRequest": {
+            "type": "object",
+            "properties": {
+                "category_id": {
+                    "type": "integer"
                 },
                 "name": {
                     "type": "string"
@@ -1010,20 +1241,38 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "note": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 200
                 },
                 "quantity": {
+                    "type": "integer"
+                },
+                "variant_id": {
                     "type": "integer"
                 }
             }
         },
-        "controllers.refreshRequest": {
+        "controllers.orderRequest": {
             "type": "object",
             "required": [
-                "refresh_token"
+                "ids"
             ],
             "properties": {
-                "refresh_token": {
+                "ids": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                }
+            }
+        },
+        "controllers.resetPasswordRequest": {
+            "type": "object",
+            "required": [
+                "new_password"
+            ],
+            "properties": {
+                "new_password": {
                     "type": "string"
                 }
             }
@@ -1036,6 +1285,38 @@ const docTemplate = `{
             "properties": {
                 "status": {
                     "type": "string"
+                }
+            }
+        },
+        "controllers.variantRequest": {
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string"
+                },
+                "price": {
+                    "description": "kosong/null = ikut harga menu",
+                    "type": "integer"
+                }
+            }
+        },
+        "models.Category": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "menus": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.MenuItem"
+                    }
+                },
+                "name": {
+                    "type": "string"
+                },
+                "sort_order": {
+                    "type": "integer"
                 }
             }
         },
@@ -1077,8 +1358,8 @@ const docTemplate = `{
         "models.MenuItem": {
             "type": "object",
             "properties": {
-                "category": {
-                    "type": "string"
+                "category_id": {
+                    "type": "integer"
                 },
                 "created_at": {
                     "type": "string"
@@ -1086,8 +1367,8 @@ const docTemplate = `{
                 "id": {
                     "type": "integer"
                 },
-                "image_url": {
-                    "type": "string"
+                "is_active": {
+                    "type": "boolean"
                 },
                 "name": {
                     "type": "string"
@@ -1095,8 +1376,41 @@ const docTemplate = `{
                 "price": {
                     "type": "integer"
                 },
+                "sort_order": {
+                    "type": "integer"
+                },
                 "updated_at": {
                     "type": "string"
+                },
+                "variants": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.MenuVariant"
+                    }
+                }
+            }
+        },
+        "models.MenuVariant": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "is_active": {
+                    "type": "boolean"
+                },
+                "menu_item_id": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "price": {
+                    "description": "nil berarti mengikuti harga menu",
+                    "type": "integer"
+                },
+                "sort_order": {
+                    "type": "integer"
                 }
             }
         },
@@ -1170,6 +1484,12 @@ const docTemplate = `{
                 },
                 "quantity": {
                     "type": "integer"
+                },
+                "variant_id": {
+                    "type": "integer"
+                },
+                "variant_name": {
+                    "type": "string"
                 }
             }
         },
@@ -1220,14 +1540,26 @@ const docTemplate = `{
                     "type": "integer"
                 }
             }
-        }
-    },
-    "securityDefinitions": {
-        "BearerAuth": {
-            "description": "Masukkan token dengan format: Bearer {token}",
-            "type": "apiKey",
-            "name": "Authorization",
-            "in": "header"
+        },
+        "models.User": {
+            "type": "object",
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "role": {
+                    "type": "string"
+                },
+                "username": {
+                    "type": "string"
+                }
+            }
         }
     }
 }`
@@ -1235,11 +1567,11 @@ const docTemplate = `{
 // SwaggerInfo holds exported Swagger Info so clients can modify it
 var SwaggerInfo = &swag.Spec{
 	Version:          "1.0",
-	Host:             "localhost:8080",
+	Host:             "",
 	BasePath:         "/api",
 	Schemes:          []string{},
-	Title:            "OrderFlow API",
-	Description:      "REST API untuk sistem kasir dan antrean dapur.\nKasir membuat pesanan, koki memprosesnya secara realtime.",
+	Title:            "Kasir Kedai Mang Robin API",
+	Description:      "REST API sistem kasir dan antrean dapur Kedai Mang Robin Indralaya.\nAutentikasi memakai cookie sesi; permintaan yang mengubah data wajib menyertakan header X-CSRF-Token.",
 	InfoInstanceName: "swagger",
 	SwaggerTemplate:  docTemplate,
 	LeftDelim:        "{{",

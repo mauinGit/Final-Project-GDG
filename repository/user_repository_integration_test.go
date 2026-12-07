@@ -7,12 +7,12 @@ import (
 	"testing"
 )
 
-func TestUserRepository_CreateDanFindByEmail(t *testing.T) {
+func TestUserRepository_CreateDanFindByUsername(t *testing.T) {
 	pool := setupTestDB(t)
 	repo := NewUserRepository(pool)
 	ctx := context.Background()
 
-	created, err := repo.Create(ctx, "kasir@orderflow.test", "hash-rahasia", "kasir")
+	created, err := repo.Create(ctx, "kasir", "Mang Robin", "hash-rahasia", "kasir")
 	if err != nil {
 		t.Fatalf("gagal menyimpan user: %v", err)
 	}
@@ -20,12 +20,13 @@ func TestUserRepository_CreateDanFindByEmail(t *testing.T) {
 		t.Fatal("id harusnya terisi")
 	}
 
-	found, err := repo.FindByEmail(ctx, "kasir@orderflow.test")
+	// Username tidak peduli huruf besar-kecil.
+	found, err := repo.FindByUsername(ctx, "KASIR")
 	if err != nil {
 		t.Fatalf("gagal mengambil user: %v", err)
 	}
-	if found.Role != "kasir" {
-		t.Errorf("role salah: dapat %s", found.Role)
+	if found.Role != "kasir" || found.Name != "Mang Robin" {
+		t.Errorf("data salah: %+v", found)
 	}
 	if found.PasswordHash != "hash-rahasia" {
 		t.Error("password hash tidak cocok")
@@ -37,14 +38,14 @@ func TestUserRepository_FindByID(t *testing.T) {
 	repo := NewUserRepository(pool)
 	ctx := context.Background()
 
-	created, _ := repo.Create(ctx, "koki@orderflow.test", "hash", "koki")
+	created, _ := repo.Create(ctx, "koki", "Koki", "hash", "koki")
 
 	found, err := repo.FindByID(ctx, created.ID)
 	if err != nil {
 		t.Fatalf("gagal mengambil user: %v", err)
 	}
-	if found.Email != "koki@orderflow.test" {
-		t.Errorf("email salah: dapat %s", found.Email)
+	if found.Username != "koki" {
+		t.Errorf("username salah: dapat %s", found.Username)
 	}
 }
 
@@ -53,29 +54,28 @@ func TestUserRepository_TidakDitemukan(t *testing.T) {
 	repo := NewUserRepository(pool)
 	ctx := context.Background()
 
-	if _, err := repo.FindByEmail(ctx, "hantu@orderflow.test"); err != ErrUserNotFound {
-		t.Errorf("FindByEmail harusnya ErrUserNotFound, dapat: %v", err)
+	if _, err := repo.FindByUsername(ctx, "hantu"); err != ErrUserNotFound {
+		t.Errorf("FindByUsername harusnya ErrUserNotFound, dapat: %v", err)
 	}
 	if _, err := repo.FindByID(ctx, 9999); err != ErrUserNotFound {
 		t.Errorf("FindByID harusnya ErrUserNotFound, dapat: %v", err)
 	}
+	if err := repo.UpdatePassword(ctx, 9999, "x"); err != ErrUserNotFound {
+		t.Errorf("UpdatePassword harusnya ErrUserNotFound, dapat: %v", err)
+	}
 }
 
-func TestUserRepository_EmailUnik(t *testing.T) {
+func TestUserRepository_UsernameUnikTanpaPeduliHuruf(t *testing.T) {
 	pool := setupTestDB(t)
 	repo := NewUserRepository(pool)
 	ctx := context.Background()
 
-	if _, err := repo.Create(ctx, "kasir@orderflow.test", "hash", "kasir"); err != nil {
+	if _, err := repo.Create(ctx, "kasir", "Kasir", "hash", "kasir"); err != nil {
 		t.Fatalf("insert pertama harusnya berhasil: %v", err)
 	}
-
-	_, err := repo.Create(ctx, "kasir@orderflow.test", "hash-lain", "koki")
-	if err == nil {
-		t.Fatal("email duplikat harusnya ditolak")
-	}
+	_, err := repo.Create(ctx, "Kasir", "Kasir 2", "hash-lain", "koki")
 	if !isUniqueViolationErr(err) {
-		t.Errorf("harusnya pelanggaran unique, dapat: %v", err)
+		t.Errorf("username kembar harusnya ditolak (23505), dapat: %v", err)
 	}
 }
 
@@ -84,32 +84,32 @@ func TestUserRepository_RoleDibatasiConstraint(t *testing.T) {
 	pool := setupTestDB(t)
 	repo := NewUserRepository(pool)
 
-	_, err := repo.Create(context.Background(), "admin@orderflow.test", "hash", "admin")
-	if err == nil {
+	if _, err := repo.Create(context.Background(), "admin", "Admin", "hash", "admin"); err == nil {
 		t.Fatal("role di luar kasir/koki harusnya ditolak database")
 	}
 }
 
-func TestUserRepository_ExistsByEmail(t *testing.T) {
+func TestUserRepository_ListByRoleDanUpdatePassword(t *testing.T) {
 	pool := setupTestDB(t)
 	repo := NewUserRepository(pool)
 	ctx := context.Background()
 
-	repo.Create(ctx, "kasir@orderflow.test", "hash", "kasir")
+	repo.Create(ctx, "kasir", "Kasir", "hash", "kasir")
+	koki, _ := repo.Create(ctx, "koki", "Koki", "hash-lama", "koki")
 
-	ada, err := repo.ExistsByEmail(ctx, "kasir@orderflow.test")
+	list, err := repo.ListByRole(ctx, "koki")
 	if err != nil {
-		t.Fatalf("gagal mengecek: %v", err)
+		t.Fatal(err)
 	}
-	if !ada {
-		t.Error("email yang sudah ada harusnya true")
+	if len(list) != 1 || list[0].ID != koki.ID {
+		t.Fatalf("harusnya hanya akun koki, dapat %+v", list)
 	}
 
-	tidakAda, err := repo.ExistsByEmail(ctx, "hantu@orderflow.test")
-	if err != nil {
-		t.Fatalf("gagal mengecek: %v", err)
+	if err := repo.UpdatePassword(ctx, koki.ID, "hash-baru"); err != nil {
+		t.Fatal(err)
 	}
-	if tidakAda {
-		t.Error("email yang tidak ada harusnya false")
+	after, _ := repo.FindByID(ctx, koki.ID)
+	if after.PasswordHash != "hash-baru" {
+		t.Error("hash harus berubah")
 	}
 }
