@@ -2,6 +2,71 @@
 
 Catatan perubahan per sprint, sesuai PRD bagian 0.7.
 
+## Sprint 4 — Pemasukan, Pengeluaran, Laporan Keuangan
+
+Tanggal: 7 Desember 2026. Cakupan PRD bagian 8: FR-50–FR-56.
+
+### Ditambahkan
+
+- **FR-50** Pemasukan dihitung dari pesanan yang tidak dibatalkan (tidak ada tabel terpisah).
+- **FR-51** Tabel `expenses` (migrasi `009_expenses.sql`) dan halaman `/kasir/pengeluaran`: tambah, ubah, hapus. Kategori tetap: Bahan Baku, Operasional, Lainnya (asumsi Q5). Tanggal tidak boleh di masa depan.
+- **FR-52** Laporan Harian di `/kasir/laporan`: pemasukan Di Tempat vs Grab, pengeluaran per kategori, laba/rugi bersih, jumlah transaksi, jumlah pesanan batal.
+- **FR-53** Laporan Bulanan: tabel per tanggal (hari kosong tetap tampil) dan totalnya. Bulan berjalan dihitung sampai hari ini.
+- **FR-54** Panel ringkasan di halaman kasir: pemasukan, pengeluaran, laba/rugi, dan jumlah pesanan hari ini.
+- **FR-55** Menu terlaris per periode, dipisah per varian.
+- **FR-56** Unduh CSV harian dan bulanan (pemisah `;` + BOM UTF-8 agar langsung rapi di Excel).
+- API: `GET/POST /api/expenses`, `PATCH/DELETE /api/expenses/:id`, `GET /api/reports/monthly`, `GET /api/reports/daily/export`, `GET /api/reports/monthly/export`.
+
+### Berubah (tidak kompatibel)
+
+- Struktur JSON `GET /api/reports/daily` diganti: `income`, `income_dine_in`, `income_grab`, `expenses`, `profit`, `total_orders`, `orders_dine_in`, `orders_grab`, `cancelled_orders`, `expenses_by_category`, `top_items`.
+
+## Sprint 3 — Antrean Dapur, Status, Transaksi Grab
+
+Tanggal: 7 Desember 2026. Cakupan PRD bagian 8: FR-15–FR-19, FR-40–FR-45.
+
+### Ditambahkan
+
+- **FR-17** Tombol "↶ Batalkan langkah" di dapur selama 60 detik setelah status diubah (`POST /api/orders/:id/undo`, khusus koki).
+- **FR-18** Bagian "Selesai Hari Ini" di dapur dan kasir.
+- **FR-19** Bunyi notifikasi pesanan baru (tombol "Nyalakan bunyi" karena browser mewajibkan satu ketukan) dan sorotan kartu "BARU" selama 20 detik.
+- **FR-40 / FR-43** Tombol "Pesanan Grab" di halaman kasir: formulir tanpa input uang, metode bayar `grab`.
+- **FR-41** Kode Pesanan Grab wajib dan unik (indeks unik di database, tidak membedakan huruf besar/kecil, disimpan huruf besar). Kode ganda ditolak dengan pesan "Kode Pesanan Grab ini sudah pernah dicatat". Kode dari pesanan yang dibatalkan boleh dipakai lagi.
+- **FR-42** Label GRAB mencolok di antrean dapur, daftar kasir, riwayat, dan struk.
+- **FR-44** Field opsional "Total di aplikasi Grab" bila berbeda dari harga menu (asumsi Q2).
+- **FR-45** Filter sumber dan pencarian Kode Grab di riwayat.
+- Timestamp `confirmed_at`, `cooking_at`, `done_at`, `cancelled_at`.
+
+### Diperbaiki
+
+- Koki tidak lagi menerima nominal uang (total, bayar, kembalian, harga) dari API pesanan (NFR-04).
+- Halaman dapur dan kasir hanya merender ulang bila data berubah, sehingga ketukan tombol tidak hilang di tengah polling.
+- Aset statis dikirim dengan `Cache-Control: no-cache` agar tablet selalu memakai versi terbaru setelah deploy.
+
+## Sprint 2 — Input Pesanan, Ubah/Batal, Riwayat, Struk
+
+Tanggal: 7 Desember 2026. Cakupan PRD bagian 8: FR-10–FR-15, FR-20–FR-23.
+
+### Ditambahkan
+
+- **FR-11** Nama pelanggan / nomor meja **opsional** (asumsi Q3). Kolom `order_date` (tanggal WIB) dengan nomor antrean unik per hari, dibagikan di bawah advisory lock sehingga dua kasir bersamaan tidak mendapat nomor sama (migrasi `008_orders_v2.sql`).
+- **FR-20** Ubah pesanan selama masih Menunggu (`PUT /api/orders/:id`). Pesanan ditandai "Diubah" di dapur.
+- **FR-21** Batal pesanan dengan alasan wajib (`POST /api/orders/:id/cancel`), dialog dengan pilihan alasan cepat. Hanya saat Menunggu (asumsi Q4).
+- **FR-22** Halaman `/kasir/riwayat`: cari nomor pesanan (`12` atau `#012`) atau Kode Grab, filter tanggal, sumber, dan status, paginasi.
+- **FR-23** Halaman struk `/struk/:id` ukuran 58 mm. Tombol "Cetak Struk" muncul setelah konfirmasi; cetak ulang dari daftar kasir dan riwayat (asumsi Q1).
+- Navigasi kasir bersama: Pesanan Baru, Antrean Dapur, Riwayat, Pengeluaran, Laporan, Kelola Menu, Akun.
+
+### Berubah (tidak kompatibel)
+
+- `DELETE /api/orders/:id` diganti `POST /api/orders/:id/cancel` dengan body `{"reason": "..."}`.
+- Input pesanan: `payment_method` dan `discount` dihapus. Sumber ditentukan oleh `source` (`dine_in` / `grab`); pesanan Grab wajib `grab_order_id` dan boleh `grab_total`.
+- Metode pembayaran di database: `cash`, `non_cash` (data lama), `grab`.
+
+### Pengujian
+
+- Unit test service ditulis ulang untuk aturan baru (68 test).
+- Integration + feature test (48 test): nomor antrean bersamaan, reset harian, Kode Grab ganda, ubah/batal hanya saat Menunggu, batalkan langkah, FIFO, pencarian, laporan harian/bulanan, CSV, CRUD pengeluaran, akses per peran untuk semua endpoint baru, skenario UAT 1–7.
+
 ## Sprint 1 — Fondasi, Autentikasi, Manajemen Menu
 
 Tanggal: 7 Desember 2026. Cakupan PRD bagian 8: FR-01–FR-06, FR-30–FR-34, seed data.
@@ -61,4 +126,4 @@ Agar halaman kasir dan dapur bisa dipakai uji coba:
 - **Kata sandi seed wajib diganti** lewat halaman Akun sebelum dipakai di kedai.
 - Database lama yang di-upgrade: username diambil dari bagian depan email. Akun koki lama (`pemasak@...`) akan bernama **`pemasak`**, bukan `koki`.
 - Variabel `SEED_PEMASAK_*` lama masih dibaca sebagai cadangan, tetapi sebaiknya diganti ke `SEED_KOKI_*`.
-- Deploy ke Vercel belum diuji langsung (lihat GAP_REPORT bagian 0.4).
+- Deploy ke Vercel belum diuji langsung (lihat GAP_REPORT bagian 0.6).

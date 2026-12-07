@@ -19,12 +19,13 @@ import (
 )
 
 type Deps struct {
-	Auth   *controllers.AuthController
-	Order  *controllers.OrderController
-	Health *controllers.HealthController
-	Menu   *controllers.MenuController
-	Report *controllers.ReportController
-	Pages  *controllers.PageController
+	Auth    *controllers.AuthController
+	Order   *controllers.OrderController
+	Health  *controllers.HealthController
+	Menu    *controllers.MenuController
+	Report  *controllers.ReportController
+	Expense *controllers.ExpenseController
+	Pages   *controllers.PageController
 
 	AuthService    *service.AuthService
 	Assets         fs.FS // isi folder frontend/assets
@@ -53,7 +54,9 @@ func SetupRouter(d Deps) *gin.Engine {
 	r.Use(middleware.SecurityHeaders())
 
 	// ---------------- halaman ----------------
-	r.StaticFS("/assets", http.FS(d.Assets))
+	// no-cache: browser wajib memeriksa ulang, agar tablet kedai langsung memakai versi terbaru setelah update.
+	assets := r.Group("/assets", func(c *gin.Context) { c.Header("Cache-Control", "no-cache") })
+	assets.StaticFS("/", http.FS(d.Assets))
 
 	page := func(roles ...string) gin.HandlerFunc {
 		return middleware.PageGuard(d.AuthService, d.JWTSecret, d.SecureCookies, roles...)
@@ -63,6 +66,10 @@ func SetupRouter(d Deps) *gin.Engine {
 	r.GET("/kasir", page(kasir), d.Pages.Serve("kasir.html"))
 	r.GET("/kasir/menu", page(kasir), d.Pages.Serve("menu.html"))
 	r.GET("/kasir/akun", page(kasir), d.Pages.Serve("akun.html"))
+	r.GET("/kasir/riwayat", page(kasir), d.Pages.Serve("riwayat.html"))
+	r.GET("/kasir/pengeluaran", page(kasir), d.Pages.Serve("pengeluaran.html"))
+	r.GET("/kasir/laporan", page(kasir), d.Pages.Serve("laporan.html"))
+	r.GET("/struk/:id", page(kasir), d.Pages.Serve("struk.html"))
 	// Kasir boleh melihat antrean dapur (hanya baca). Tombol status tetap khusus koki di server.
 	r.GET("/dapur", page(kasir, koki), d.Pages.Serve("dapur.html"))
 
@@ -88,6 +95,7 @@ func SetupRouter(d Deps) *gin.Engine {
 		authed.GET("/orders", middleware.RequireRole(kasir, koki), d.Order.List)
 		authed.GET("/orders/:id", middleware.RequireRole(kasir, koki), d.Order.GetByID)
 		authed.PATCH("/orders/:id/status", middleware.RequireRole(koki), d.Order.UpdateStatus)
+		authed.POST("/orders/:id/undo", middleware.RequireRole(koki), d.Order.Undo)
 
 		k := authed.Group("", middleware.RequireRole(kasir))
 		{
@@ -96,7 +104,8 @@ func SetupRouter(d Deps) *gin.Engine {
 			k.PUT("/users/:id/password", d.Auth.ResetPassword)
 
 			k.POST("/orders", d.Order.Create)
-			k.DELETE("/orders/:id", d.Order.Cancel)
+			k.PUT("/orders/:id", d.Order.Update)
+			k.POST("/orders/:id/cancel", d.Order.Cancel)
 
 			k.GET("/menu", d.Menu.List)
 			k.POST("/menu", d.Menu.CreateMenu)
@@ -117,6 +126,14 @@ func SetupRouter(d Deps) *gin.Engine {
 			k.DELETE("/categories/:id", d.Menu.DeleteCategory)
 
 			k.GET("/reports/daily", d.Report.Daily)
+			k.GET("/reports/daily/export", d.Report.DailyCSV)
+			k.GET("/reports/monthly", d.Report.Monthly)
+			k.GET("/reports/monthly/export", d.Report.MonthlyCSV)
+
+			k.GET("/expenses", d.Expense.List)
+			k.POST("/expenses", d.Expense.Create)
+			k.PATCH("/expenses/:id", d.Expense.Update)
+			k.DELETE("/expenses/:id", d.Expense.Delete)
 		}
 	}
 

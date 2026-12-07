@@ -280,6 +280,161 @@
                 }
             }
         },
+        "/expenses": {
+            "get": {
+                "description": "Satu hari (date) atau satu bulan (month). Tanpa parameter: hari ini.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "expense"
+                ],
+                "summary": "Daftar pengeluaran",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "YYYY-MM-DD",
+                        "name": "date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "YYYY-MM",
+                        "name": "month",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "array",
+                            "items": {
+                                "$ref": "#/definitions/models.Expense"
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "expense"
+                ],
+                "summary": "Catat pengeluaran",
+                "parameters": [
+                    {
+                        "description": "Pengeluaran",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/controllers.expenseRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/models.Expense"
+                        }
+                    },
+                    "422": {
+                        "description": "Isian tidak valid",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/expenses/{id}": {
+            "delete": {
+                "tags": [
+                    "expense"
+                ],
+                "summary": "Hapus pengeluaran",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID pengeluaran",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Tidak ditemukan",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "expense"
+                ],
+                "summary": "Ubah pengeluaran",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID pengeluaran",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Pengeluaran",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/controllers.expenseRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.Expense"
+                        }
+                    },
+                    "404": {
+                        "description": "Tidak ditemukan",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/healthz": {
             "get": {
                 "description": "Menandakan proses aplikasi berjalan. Tidak menyentuh database. Dipakai orchestrator untuk memutuskan perlu restart atau tidak.",
@@ -526,12 +681,7 @@
         },
         "/orders": {
             "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Menampilkan pesanan dengan halaman. Bisa disaring per status dan per tanggal. Terurut dari yang terbaru.",
+                "description": "Pesanan berhalaman, terbaru di atas. Koki menerima data tanpa nominal uang.",
                 "produces": [
                     "application/json"
                 ],
@@ -554,8 +704,24 @@
                     },
                     {
                         "type": "string",
-                        "description": "Saring tanggal, format YYYY-MM-DD",
+                        "description": "Tanggal pesanan (WIB), format YYYY-MM-DD",
                         "name": "date",
+                        "in": "query"
+                    },
+                    {
+                        "enum": [
+                            "dine_in",
+                            "grab"
+                        ],
+                        "type": "string",
+                        "description": "Sumber",
+                        "name": "source",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Cari nomor pesanan (12 atau #012) atau Kode Pesanan Grab",
+                        "name": "q",
                         "in": "query"
                     },
                     {
@@ -586,17 +752,8 @@
                             "$ref": "#/definitions/models.OrderListResult"
                         }
                     },
-                    "401": {
-                        "description": "Token tidak valid",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
                     "422": {
-                        "description": "Status atau tanggal tidak valid",
+                        "description": "Filter tidak valid",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -607,12 +764,7 @@
                 }
             },
             "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Kasir membuat pesanan. Nama dan harga item diambil otomatis dari data menu, bukan dari input. Nomor antrean dihitung otomatis dan direset setiap hari.",
+                "description": "Kasir membuat pesanan di tempat (tunai) atau pesanan Grab. Nama dan harga item diambil dari data menu. Nomor pesanan otomatis dan mulai lagi dari #001 setiap hari (WIB).",
                 "consumes": [
                     "application/json"
                 ],
@@ -630,7 +782,7 @@
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/controllers.createOrderRequest"
+                            "$ref": "#/definitions/controllers.orderPayload"
                         }
                     }
                 ],
@@ -659,8 +811,17 @@
                             }
                         }
                     },
+                    "409": {
+                        "description": "Kode pesanan Grab sudah dipakai",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
                     "422": {
-                        "description": "Menu tidak ada, diskon melebihi subtotal, atau uang kurang",
+                        "description": "Menu tidak tersedia atau uang kurang",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -673,11 +834,6 @@
         },
         "/orders/{id}": {
             "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
                 "produces": [
                     "application/json"
                 ],
@@ -701,15 +857,6 @@
                             "$ref": "#/definitions/models.Order"
                         }
                     },
-                    "400": {
-                        "description": "ID tidak valid",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
                     "404": {
                         "description": "Pesanan tidak ditemukan",
                         "schema": {
@@ -721,13 +868,79 @@
                     }
                 }
             },
-            "delete": {
-                "security": [
+            "put": {
+                "description": "Kasir mengubah item, catatan, atau nama selama pesanan masih Menunggu. Pesanan ditandai \"Diubah\" di dapur. Sumber pesanan tidak bisa diganti.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "order"
+                ],
+                "summary": "Ubah pesanan",
+                "parameters": [
                     {
-                        "BearerAuth": []
+                        "type": "integer",
+                        "description": "ID pesanan",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Isi pesanan yang baru",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/controllers.orderPayload"
+                        }
                     }
                 ],
-                "description": "Hanya kasir yang boleh membatalkan, dan hanya selama pesanan masih berstatus pending.",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.Order"
+                        }
+                    },
+                    "404": {
+                        "description": "Pesanan tidak ditemukan",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Pesanan sudah dimasak atau kode Grab dipakai",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Isi pesanan tidak valid",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/orders/{id}/cancel": {
+            "post": {
+                "description": "Khusus kasir, hanya selama pesanan masih Menunggu, wajib dengan alasan. Pesanan batal tidak dihitung sebagai pemasukan.",
+                "consumes": [
+                    "application/json"
+                ],
                 "produces": [
                     "application/json"
                 ],
@@ -742,6 +955,15 @@
                         "name": "id",
                         "in": "path",
                         "required": true
+                    },
+                    {
+                        "description": "Alasan batal",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/controllers.cancelRequest"
+                        }
                     }
                 ],
                 "responses": {
@@ -749,24 +971,6 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/models.Order"
-                        }
-                    },
-                    "400": {
-                        "description": "ID tidak valid",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Bukan kasir",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
                         }
                     },
                     "404": {
@@ -779,7 +983,16 @@
                         }
                     },
                     "409": {
-                        "description": "Pesanan sudah tidak bisa dibatalkan",
+                        "description": "Pesanan sudah dimasak",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Alasan kosong",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -792,12 +1005,7 @@
         },
         "/orders/{id}/status": {
             "patch": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Hanya koki yang boleh mengubah status. Alur yang diizinkan: pending ke cooking, lalu cooking ke done. Perubahan di luar alur itu ditolak.",
+                "description": "Khusus koki: pending ke cooking, lalu cooking ke done. Tidak bisa dilompati atau dimundurkan.",
                 "consumes": [
                     "application/json"
                 ],
@@ -830,29 +1038,11 @@
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/models.Order"
+                            "$ref": "#/definitions/models.KitchenOrder"
                         }
                     },
-                    "400": {
-                        "description": "ID atau status tidak dikenal",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "Bukan koki",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "Pesanan tidak ditemukan",
+                    "409": {
+                        "description": "Status sudah diubah orang lain",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -862,6 +1052,44 @@
                     },
                     "422": {
                         "description": "Perubahan status tidak diperbolehkan",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/orders/{id}/undo": {
+            "post": {
+                "description": "Khusus koki: mengembalikan status satu langkah (Sedang Dimasak → Menunggu, atau Selesai → Sedang Dimasak) paling lama 60 detik setelah tombol ditekan.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "order"
+                ],
+                "summary": "Batalkan langkah",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID pesanan",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.KitchenOrder"
+                        }
+                    },
+                    "409": {
+                        "description": "Batas waktu sudah lewat",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -902,30 +1130,25 @@
         },
         "/reports/daily": {
             "get": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Ringkasan penjualan untuk satu tanggal. Pesanan yang dibatalkan tetap dihitung sebagai aktivitas, tetapi tidak masuk perhitungan omzet. Hanya kasir yang boleh mengakses.",
+                "description": "Pemasukan (dipisah Di Tempat dan Grab), pengeluaran, laba/rugi, jumlah pesanan, dan menu terlaris untuk satu tanggal (WIB). Pesanan batal tidak dihitung.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
                     "report"
                 ],
-                "summary": "Laporan penjualan harian",
+                "summary": "Rekap harian",
                 "parameters": [
                     {
                         "type": "string",
-                        "description": "Tanggal laporan, format YYYY-MM-DD. Kosong berarti hari ini",
+                        "description": "Tanggal, format YYYY-MM-DD. Kosong berarti hari ini",
                         "name": "date",
                         "in": "query"
                     },
                     {
                         "type": "integer",
                         "default": 5,
-                        "description": "Jumlah menu terlaris yang ditampilkan",
+                        "description": "Jumlah menu terlaris",
                         "name": "limit",
                         "in": "query"
                     }
@@ -937,22 +1160,105 @@
                             "$ref": "#/definitions/models.DailyReport"
                         }
                     },
-                    "403": {
-                        "description": "Bukan kasir",
+                    "422": {
+                        "description": "Tanggal salah atau di masa depan",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
                                 "type": "string"
                             }
                         }
+                    }
+                }
+            }
+        },
+        "/reports/daily/export": {
+            "get": {
+                "description": "Berkas CSV (pemisah titik koma) berisi ringkasan, daftar pesanan, dan daftar pengeluaran.",
+                "produces": [
+                    "text/csv"
+                ],
+                "tags": [
+                    "report"
+                ],
+                "summary": "Unduh rekap harian (CSV)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tanggal, format YYYY-MM-DD",
+                        "name": "date",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    }
+                }
+            }
+        },
+        "/reports/monthly": {
+            "get": {
+                "description": "Ringkasan per hari dalam satu bulan beserta totalnya, pengeluaran per kategori, dan menu terlaris bulan itu.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "report"
+                ],
+                "summary": "Rekap bulanan",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Bulan, format YYYY-MM. Kosong berarti bulan ini",
+                        "name": "month",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.MonthlyReport"
+                        }
                     },
                     "422": {
-                        "description": "Format tanggal salah atau tanggal di masa depan",
+                        "description": "Bulan salah atau di masa depan",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
                                 "type": "string"
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "/reports/monthly/export": {
+            "get": {
+                "produces": [
+                    "text/csv"
+                ],
+                "tags": [
+                    "report"
+                ],
+                "summary": "Unduh rekap bulanan (CSV)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Bulan, format YYYY-MM",
+                        "name": "month",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
                         }
                     }
                 }
@@ -1121,6 +1427,14 @@
                 }
             }
         },
+        "controllers.cancelRequest": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string"
+                }
+            }
+        },
         "controllers.categoryRequest": {
             "type": "object",
             "properties": {
@@ -1144,31 +1458,24 @@
                 }
             }
         },
-        "controllers.createOrderRequest": {
+        "controllers.expenseRequest": {
             "type": "object",
             "required": [
-                "customer_name",
-                "items",
-                "payment_method"
+                "category"
             ],
             "properties": {
-                "amount_paid": {
+                "amount": {
                     "type": "integer"
                 },
-                "customer_name": {
+                "category": {
+                    "description": "Category: bahan_baku, operasional, atau lainnya.",
                     "type": "string"
                 },
-                "discount": {
-                    "type": "integer"
+                "description": {
+                    "type": "string"
                 },
-                "items": {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {
-                        "$ref": "#/definitions/controllers.orderItemRequest"
-                    }
-                },
-                "payment_method": {
+                "expense_date": {
+                    "description": "Date: YYYY-MM-DD, kosong berarti hari ini.",
                     "type": "string"
                 }
             }
@@ -1238,10 +1545,47 @@
                     "maxLength": 200
                 },
                 "quantity": {
-                    "type": "integer"
+                    "type": "integer",
+                    "maximum": 999
                 },
                 "variant_id": {
                     "type": "integer"
+                }
+            }
+        },
+        "controllers.orderPayload": {
+            "type": "object",
+            "required": [
+                "items"
+            ],
+            "properties": {
+                "amount_paid": {
+                    "description": "AmountPaid: uang tunai yang diterima, wajib untuk pesanan di tempat.",
+                    "type": "integer"
+                },
+                "customer_name": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "grab_order_id": {
+                    "type": "string",
+                    "maxLength": 50
+                },
+                "grab_total": {
+                    "description": "GrabTotal: total sesuai aplikasi Grab, opsional. Kosong berarti dihitung dari harga menu.",
+                    "type": "integer"
+                },
+                "items": {
+                    "type": "array",
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "items": {
+                        "$ref": "#/definitions/controllers.orderItemRequest"
+                    }
+                },
+                "source": {
+                    "description": "Source: \"dine_in\" (default) atau \"grab\".",
+                    "type": "string"
                 }
             }
         },
@@ -1319,19 +1663,34 @@
                 "cancelled_orders": {
                     "type": "integer"
                 },
-                "cash_revenue": {
-                    "type": "integer"
-                },
                 "date": {
                     "type": "string"
                 },
-                "gross_revenue": {
+                "expenses": {
                     "type": "integer"
                 },
-                "net_revenue": {
+                "expenses_by_category": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "income": {
                     "type": "integer"
                 },
-                "non_cash_revenue": {
+                "income_dine_in": {
+                    "type": "integer"
+                },
+                "income_grab": {
+                    "type": "integer"
+                },
+                "orders_dine_in": {
+                    "type": "integer"
+                },
+                "orders_grab": {
+                    "type": "integer"
+                },
+                "profit": {
                     "type": "integer"
                 },
                 "top_items": {
@@ -1340,11 +1699,139 @@
                         "$ref": "#/definitions/models.TopItem"
                     }
                 },
-                "total_discount": {
+                "total_orders": {
+                    "type": "integer"
+                }
+            }
+        },
+        "models.DaySummary": {
+            "type": "object",
+            "properties": {
+                "date": {
+                    "type": "string"
+                },
+                "expenses": {
+                    "type": "integer"
+                },
+                "income": {
+                    "type": "integer"
+                },
+                "income_dine_in": {
+                    "type": "integer"
+                },
+                "income_grab": {
+                    "type": "integer"
+                },
+                "orders_dine_in": {
+                    "type": "integer"
+                },
+                "orders_grab": {
+                    "type": "integer"
+                },
+                "profit": {
                     "type": "integer"
                 },
                 "total_orders": {
                     "type": "integer"
+                }
+            }
+        },
+        "models.Expense": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "integer"
+                },
+                "category": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "expense_date": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "updated_at": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "integer"
+                }
+            }
+        },
+        "models.KitchenItem": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "integer"
+                },
+                "menu_name": {
+                    "type": "string"
+                },
+                "note": {
+                    "type": "string"
+                },
+                "quantity": {
+                    "type": "integer"
+                },
+                "variant_name": {
+                    "type": "string"
+                }
+            }
+        },
+        "models.KitchenOrder": {
+            "type": "object",
+            "properties": {
+                "confirmed_at": {
+                    "type": "string"
+                },
+                "cooking_at": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "customer_name": {
+                    "type": "string"
+                },
+                "done_at": {
+                    "type": "string"
+                },
+                "grab_order_id": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "is_edited": {
+                    "type": "boolean"
+                },
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.KitchenItem"
+                    }
+                },
+                "order_date": {
+                    "type": "string"
+                },
+                "queue_number": {
+                    "type": "integer"
+                },
+                "source": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "updated_at": {
+                    "type": "string"
                 }
             }
         },
@@ -1407,14 +1894,61 @@
                 }
             }
         },
+        "models.MonthlyReport": {
+            "type": "object",
+            "properties": {
+                "cancelled_orders": {
+                    "type": "integer"
+                },
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.DaySummary"
+                    }
+                },
+                "expenses_by_category": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "month": {
+                    "type": "string"
+                },
+                "top_items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.TopItem"
+                    }
+                },
+                "total": {
+                    "$ref": "#/definitions/models.DaySummary"
+                }
+            }
+        },
         "models.Order": {
             "type": "object",
             "properties": {
                 "amount_paid": {
                     "type": "integer"
                 },
+                "cancel_reason": {
+                    "type": "string"
+                },
+                "cancelled_at": {
+                    "type": "string"
+                },
+                "cashier_id": {
+                    "type": "integer"
+                },
                 "change_amount": {
                     "type": "integer"
+                },
+                "confirmed_at": {
+                    "type": "string"
+                },
+                "cooking_at": {
+                    "type": "string"
                 },
                 "created_at": {
                     "type": "string"
@@ -1425,8 +1959,17 @@
                 "discount": {
                     "type": "integer"
                 },
+                "done_at": {
+                    "type": "string"
+                },
+                "grab_order_id": {
+                    "type": "string"
+                },
                 "id": {
                     "type": "integer"
+                },
+                "is_edited": {
+                    "type": "boolean"
                 },
                 "items": {
                     "type": "array",
@@ -1434,11 +1977,17 @@
                         "$ref": "#/definitions/models.OrderItem"
                     }
                 },
+                "order_date": {
+                    "type": "string"
+                },
                 "payment_method": {
                     "type": "string"
                 },
                 "queue_number": {
                     "type": "integer"
+                },
+                "source": {
+                    "type": "string"
                 },
                 "status": {
                     "type": "string"
@@ -1531,6 +2080,9 @@
                 },
                 "revenue": {
                     "type": "integer"
+                },
+                "variant_name": {
+                    "type": "string"
                 }
             }
         },

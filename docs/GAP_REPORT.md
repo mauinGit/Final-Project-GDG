@@ -4,13 +4,13 @@
 > Acuan: `PRD.md` (Sistem Kasir dan Manajemen Pesanan Kedai Mang Robin Indralaya)
 > Basis kode: commit `8118998` (branch `master`)
 > Cakupan awal: audit saja. Bagian 1–8 adalah **potret saat audit** dan sengaja tidak diubah.
-> **Status terbaru ada di bagian 0** (diperbarui setelah Sprint 1, 7 Desember 2026).
+> **Status terbaru ada di bagian 0** (diperbarui setelah Sprint 4, 7 Desember 2026).
 
 ---
 
-## 0. Status Setelah Sprint 1
+## 0. Status Setelah Sprint 1–4
 
-Rincian perubahan ada di `docs/CHANGELOG.md`.
+Semua FR dan NFR di PRD sudah dikerjakan. Rincian perubahan per sprint ada di `docs/CHANGELOG.md`.
 
 ### 0.1 Keputusan yang diambil
 
@@ -19,53 +19,79 @@ Rincian perubahan ada di `docs/CHANGELOG.md`.
 | D1 | **Vercel** untuk tahap uji coba. Go berjalan sebagai serverless function (`api/index.go`), PostgreSQL eksternal lewat `DATABASE_URL`. WebSocket diganti **polling** (dapur 2 detik, kasir 3 detik). Docker tidak diurus. |
 | D2 | Vanilla JS + HTML per halaman, disematkan ke binary (`go:embed`). Tanpa framework dan build step. |
 | D3 | Login dengan username. |
-| D4 | Diskon disembunyikan dari UI (API tetap ada). |
+| D4 | Diskon dihapus dari input pesanan (kolom DB tetap ada, selalu 0). |
 | D5 | Cookie `HttpOnly` (`SameSite=Lax`, `Secure` di production) + CSRF double-submit. |
-| D6 | Q1–Q5 PRD **masih terbuka**. Belum menghambat Sprint 1. |
+| D6 | Pertanyaan terbuka Q1–Q5 **belum dijawab pemilik**. Dikerjakan dengan asumsi di 0.2; masing-masing mudah diubah bila jawabannya berbeda. |
 
-### 0.2 Status FR Sprint 1
+### 0.2 Asumsi untuk pertanyaan terbuka PRD
+
+| No | Pertanyaan | Asumsi yang dipakai | Bila jawabannya berbeda |
+|---|---|---|---|
+| Q1 | Perangkat & printer | Struk berupa halaman `/struk/:id` berukuran 58 mm, dicetak lewat dialog cetak browser (`window.print`). Printer Bluetooth di Android lewat aplikasi seperti RawBT. | Format ESC/POS langsung perlu pustaka/aplikasi pendamping. |
+| Q2 | Harga di Grab | Total Grab = harga menu. Kasir boleh mengisi **Total di aplikasi Grab** (opsional); nilai itulah yang dihitung sebagai pemasukan. Struk menampilkan harga menu bila berbeda. | Bila pemasukan harus memakai harga menu, ubah perhitungan di `report_repository.go`. |
+| Q3 | Nomor meja | Satu field teks bebas "Nama pelanggan / nomor meja", opsional. | Field meja terpisah = tambah kolom `table_number`. |
+| Q4 | Ubah/batal saat dimasak | Ubah dan batal **hanya saat Menunggu**. Setelah dimasak, kasir harus bicara langsung ke dapur. | Longgarkan pengecekan di `order_repository.go` (`Update`, `Transition`). |
+| Q5 | Kategori pengeluaran | Tetap tiga: Bahan Baku, Operasional, Lainnya. Rincian ditulis di keterangan. | Ubah `CHECK` di `009_expenses.sql` + daftar di `models/report.go`. |
+
+### 0.3 Status FR
 
 | ID | Status | Catatan |
 |---|---|---|
-| FR-01 | Sudah | Username, pesan "Username atau kata sandi salah". |
-| FR-02 | Sudah | `/kasir`, `/kasir/menu`, `/kasir/akun`, `/dapur`. |
-| FR-03 | Sudah | Redirect halaman per peran di server, API 401/403. Sisa celah: koki masih bisa membaca nominal uang lewat `GET /api/orders` (lihat 0.5). |
-| FR-04 | Sudah | |
-| FR-05 | Sudah | Refresh token di cookie, 30 hari bila "Tetap masuk di perangkat ini". |
-| FR-06 | Sudah | Ganti kata sandi sendiri + reset kata sandi koki. |
-| FR-30 | Sudah | |
-| FR-31 | Sudah | Termasuk varian dengan harga opsional. |
-| FR-32 | Sudah | Menu dan varian. |
-| FR-33 | Sudah | Soft delete, snapshot nama varian. |
-| FR-34 | Sudah | Tombol Naik/Turun. |
-| Seed | Sudah | Akun + contoh menu. Harga contoh, wajib dicek pemilik. |
+| FR-01–FR-06 | Sudah | Sprint 1. |
+| FR-10 | Sudah | Tab kategori, varian, catatan per baris, item yang sama boleh punya catatan berbeda. |
+| FR-11 | Sudah | Nama/meja opsional. Nomor `#001` per hari WIB (`order_date`), dibagikan di bawah advisory lock + unik `(order_date, queue_number)`. |
+| FR-12 | Sudah | Sprint 1. |
+| FR-13 | Sudah | Dihitung di server. |
+| FR-14 | Sudah | Uang diterima + kembalian, tombol Uang pas / 20.000 / 50.000 / 100.000. |
+| FR-15 | Sudah | Tombol "Konfirmasi Pesanan", `confirmed_at`, langsung masuk antrean. |
+| FR-16 | Sudah | FIFO, nomor, label GRAB / Di Tempat, jam masuk, varian, catatan ditonjolkan. Koki tidak menerima nominal uang. |
+| FR-17 | Sudah | Satu tombol per langkah. "Batalkan langkah" tersedia 60 detik setelah ditekan. |
+| FR-18 | Sudah | Polling 2–3 detik + bagian "Selesai Hari Ini" di dapur dan kasir. |
+| FR-19 | Sudah | Bunyi (setelah koki menekan "Nyalakan bunyi", syarat browser) + sorotan kartu "BARU" 20 detik. |
+| FR-20 | Sudah | Tombol Ubah di pesanan aktif (hanya Menunggu), kartu ditandai "Diubah". |
+| FR-21 | Sudah | Dialog alasan batal (wajib, ada pilihan cepat), `cancel_reason` + `cancelled_at`. |
+| FR-22 | Sudah | Halaman Riwayat: cari nomor / Kode Grab, filter tanggal, sumber, status, paginasi. |
+| FR-23 | Sudah | Struk 58 mm setelah konfirmasi, cetak ulang dari kasir dan riwayat. |
+| FR-30–FR-34 | Sudah | Sprint 1. |
+| FR-40 | Sudah | Tombol "Pesanan Grab" mengganti formulir ke mode Grab. |
+| FR-41 | Sudah | Wajib, unik tanpa membedakan huruf besar/kecil (indeks unik di DB). Kode dari pesanan yang dibatalkan boleh dipakai ulang. |
+| FR-42 | Sudah | Label GRAB mencolok, alur status sama. |
+| FR-43 | Sudah | Tanpa input uang, metode `grab`. |
+| FR-44 | Sudah | Lihat asumsi Q2. |
+| FR-45 | Sudah | Filter sumber + cari Kode Grab di riwayat, laporan dipisah Di Tempat / Grab. |
+| FR-50 | Sudah | Dihitung dari pesanan yang tidak dibatalkan. |
+| FR-51 | Sudah | Halaman Pengeluaran: tambah, ubah, hapus. |
+| FR-52 | Sudah | Laporan Harian. |
+| FR-53 | Sudah | Laporan Bulanan, setiap tanggal tampil termasuk yang kosong. |
+| FR-54 | Sudah | Panel ringkasan di atas halaman kasir. |
+| FR-55 | Sudah | Per hari dan per bulan, per varian. |
+| FR-56 | Sudah (CSV) | Unduh CSV (pemisah `;`, BOM UTF-8) yang langsung terbuka rapi di Excel. PDF tidak dibuat; laporan bisa dicetak dari browser. |
 
-### 0.3 FR Sprint berikutnya yang ikut bergeser
+### 0.4 Status NFR
 
-| ID | Status baru | Catatan |
+| ID | Status | Catatan |
 |---|---|---|
-| FR-10 | Sebagian → hampir sudah | Menu per kategori (tab), varian, catatan per baris. |
-| FR-14 | Sebagian | Tombol uang cepat ada. Metode `tunai/grab` belum (Sprint 3). |
-| FR-15 | Sebagian | Tombol "Konfirmasi Pesanan". `confirmed_at` belum. |
-| FR-16 | Sebagian | FIFO + jam masuk + varian. Label sumber Di Tempat/Grab belum. |
-| FR-17 | Sebagian | Bug koki bisa membatalkan sudah ditutup, label sesuai AC. "Batalkan langkah" belum. |
-| FR-18 | Sebagian | Pembaruan otomatis lewat polling. "Selesai hari ini" belum. |
-| NFR-04 | Sebagian | WebSocket tanpa autentikasi sudah hilang, CSRF ditambahkan. |
-| NFR-06 | Sebagian → hampir sudah | Zona waktu WIB di app + DB, format `Rp25.000`. |
+| NFR-01 | Sudah | Tombol ≥ 48 px, alur pesanan 2–3 ketukan, pesan error bahasa Indonesia. |
+| NFR-02 | Sudah | Polling 2 detik di dapur. Render ulang hanya bila data berubah, jadi ketukan tidak hilang. |
+| NFR-03 | Sebagian | Banner koneksi + data dimuat ulang otomatis. **Backup database** bergantung pada penyedia (Neon/Supabase punya backup harian); belum dikonfigurasi karena belum deploy. |
+| NFR-04 | Sudah | RBAC server per rute + koki tidak menerima data uang. |
+| NFR-05 | Sebagian | Tata letak responsif. **Belum diuji di tablet Android 11" dan ponsel sungguhan.** |
+| NFR-06 | Sudah | WIB di app + DB, `Rp25.000`, tanggal format Indonesia. |
+| NFR-07 | Sudah | Indeks `(order_date, status)`, `(order_date, queue_number)`, Kode Grab, `expenses(expense_date)`. |
 
-### 0.4 Verifikasi
+### 0.5 Verifikasi
 
-- `go build ./...`, `go vet -tags=integration ./...` bersih.
-- Unit test lulus. Integration + feature test HTTP: **53 test lulus** (`go test -tags=integration -p 1 ./repository/ ./app/`) pada PostgreSQL lokal.
-- Upgrade dari skema lama (migrasi 001–005 berisi data) ke 007 berhasil tanpa duplikasi akun/menu.
-- Uji manual di browser (localhost): login salah/benar, kelola menu (tambah, tandai habis), pesan Ayam Spicy Level 2 + catatan, uang pas, konfirmasi → muncul di dapur → Mulai Masak → Selesai, koki dialihkan dari `/kasir` ke `/dapur`.
-- **Belum diuji:** deploy sungguhan ke Vercel (runtime Go dan `go:embed` di Vercel), tablet Android 11" dan ponsel (NFR-05).
+- `go build ./...` dan `go vet -tags=integration ./...` bersih.
+- **68 unit test** (service) dan **48 integration + feature test** (repository + HTTP) lulus di PostgreSQL lokal: login per peran, buat pesanan, ubah status + batalkan langkah, Kode Grab ganda ditolak, perhitungan laporan, akses per peran, dan skenario UAT 1–7.
+- Migrasi 008–009 diterapkan ke database dev yang sudah berisi data Sprint 1 tanpa masalah.
+- Uji manual di browser (localhost): pesanan Grab (`gf-123` tersimpan `GF-123`, kode ganda ditolak), struk 58 mm, Mulai Masak → Batalkan langkah di dapur, riwayat, pengeluaran, laporan harian/bulanan, unduh CSV.
 
-### 0.5 Gap yang tercatat untuk sprint berikutnya
+### 0.6 Yang masih perlu dilakukan
 
-- Koki masih menerima field uang (total, bayar, kembalian) dari `GET /api/orders` (NFR-04).
-- `customer_name` masih wajib, PRD minta opsional (FR-11, Sprint 2).
-- Nomor antrean masih `COUNT(*)+1` tanpa kunci; belum ada `order_date` + unik `(order_date, queue_number)` (FR-11, NFR-07).
+- Deploy sungguhan ke Vercel + aktifkan backup di penyedia database (NFR-03).
+- Uji di tablet Android 11", ponsel, dan printer thermal 58 mm yang dipakai kedai (NFR-05, FR-23).
+- Konfirmasi asumsi Q1–Q5 ke pemilik.
+- Cek harga contoh menu dan ganti kata sandi seed.
 - Temuan T1 (nama `Dockerfile`) sengaja dibiarkan karena Docker tidak dipakai.
 
 ---

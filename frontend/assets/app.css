@@ -336,3 +336,87 @@ dialog h2 { margin-bottom: 1rem; }
   .menu-row { grid-template-columns: 1fr; }
   .row-actions { justify-content: flex-start; }
 }
+
+/* ---------------- Sprint 2–4: pesanan, Grab, dapur, riwayat, laporan ---------------- */
+
+:root {
+  --grab: #00512b;
+  --grab-bg: #e2f3e8;
+}
+.small { font-size: .9rem; font-weight: 400; }
+.req { color: var(--danger); font-weight: 600; }
+
+.stats-panel { padding: .75rem; }
+.stat.pos .v { color: var(--ok); }
+.stat.neg .v { color: var(--danger); }
+
+/* pilihan Di Tempat / Grab */
+.mode-switch { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; margin-bottom: .75rem; }
+.mode-switch button { background: var(--surface); color: var(--brand); }
+.mode-switch button[aria-pressed="true"] { background: var(--brand); color: #fff; }
+.mode-switch button[data-mode="grab"][aria-pressed="true"] { background: var(--grab); border-color: var(--grab); }
+.cart.is-grab { border: 3px solid var(--grab); }
+
+.edit-banner {
+  display: flex; align-items: center; gap: .5rem; justify-content: space-between;
+  background: var(--wait-bg); border: 2px solid var(--wait); border-radius: var(--radius);
+  padding: .5rem .75rem; font-weight: 700; margin-bottom: .5rem;
+}
+
+.done-dialog .big-line { font-size: 1.35rem; }
+.chip-row { display: flex; gap: .4rem; flex-wrap: wrap; margin-bottom: .5rem; }
+
+/* kartu pesanan */
+.badge-grab { background: var(--grab); color: #fff; font-size: 1rem; letter-spacing: .05em; }
+.badge-dinein { background: var(--muted-bg); color: var(--ink); }
+.badge-edited { background: var(--accent); color: #fff; }
+.order-card.is-grab { box-shadow: inset 8px 0 0 var(--grab); padding-left: 1.4rem; }
+.order-card .meta { display: flex; gap: .75rem; flex-wrap: wrap; align-items: baseline; }
+.order-card .grab-code { font-weight: 800; color: var(--grab); font-size: 1.1rem; }
+.order-card .total-line { font-weight: 700; }
+.order-card .actions { flex-wrap: wrap; }
+.order-card .actions .btn-small { flex: 0 1 auto; }
+.order-card .actions .btn-big { flex: 1 1 100%; }
+.btn-done { background: var(--done); border-color: var(--done); }
+.btn-done:hover { background: #0f6a30; border-color: #0f6a30; }
+.cancel-reason { color: var(--danger); font-weight: 600; }
+
+.order-card.is-new { animation: flash 1s ease-in-out 4; outline: 4px solid var(--accent); outline-offset: 2px; }
+.new-flag {
+  align-self: flex-start; background: var(--accent); color: #fff; font-weight: 800;
+  padding: .1rem .6rem; border-radius: 999px; letter-spacing: .08em;
+}
+@keyframes flash { 50% { outline-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .order-card.is-new { animation: none; } }
+
+.order-grid.compact { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.order-grid.compact .order-card { padding: .7rem; }
+.order-grid.compact .order-card .no { font-size: 1.4rem; }
+.order-grid.compact .order-card ul { font-size: 1rem; }
+.done-section { margin-top: 2rem; }
+.done-section h2 { margin-bottom: .75rem; }
+
+/* riwayat & filter */
+.filter-bar { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: .75rem; align-items: start; }
+.filter-bar .field { margin-bottom: 0; }
+.filter-actions { display: flex; gap: .4rem; padding-top: 1.75rem; }
+@media (max-width: 960px) { .filter-bar { grid-template-columns: 1fr 1fr; } .filter-actions { padding-top: 0; } }
+.pager { display: flex; gap: .75rem; align-items: center; justify-content: center; margin: 1rem 0; font-weight: 600; }
+
+/* tabel (pengeluaran, laporan) */
+.table-wrap { overflow-x: auto; }
+table.data { width: 100%; border-collapse: collapse; font-size: 1rem; }
+table.data th, table.data td { padding: .6rem .5rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+table.data th { background: var(--paper); font-weight: 700; }
+table.data td.num, table.data th.num { text-align: right; }
+table.data tfoot td { font-weight: 800; border-top: 2px solid var(--ink); }
+table.data tr.zero td { color: var(--ink-soft); }
+.neg-text { color: var(--danger); }
+.pos-text { color: var(--ok); }
+
+.tabs { display: flex; gap: .4rem; margin-bottom: 1rem; flex-wrap: wrap; }
+.tabs button { background: var(--surface); color: var(--brand); }
+.tabs button[aria-pressed="true"] { background: var(--brand); color: #fff; }
+.toolbar { display: flex; gap: .6rem; align-items: end; flex-wrap: wrap; margin-bottom: 1rem; }
+.toolbar .field { margin-bottom: 0; min-width: 180px; }
+.report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; }

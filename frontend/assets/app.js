@@ -12,6 +12,18 @@ const App = (() => {
 
   const noPesanan = (n) => "#" + String(n).padStart(3, "0");
 
+  // tanggal panjang, misal "Senin, 7 Desember 2026".
+  const tanggal = (d) =>
+    new Date(d).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Jakarta" });
+
+  const tanggalJam = (iso) =>
+    new Date(iso).toLocaleString("id-ID", {
+      day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta",
+    });
+
+  // today mengembalikan tanggal hari ini (WIB) dalam format YYYY-MM-DD.
+  const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jakarta" });
+
   /* ---------------- DOM ---------------- */
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -27,7 +39,7 @@ const App = (() => {
       else if (v === true) node.setAttribute(k, "");
       else node.setAttribute(k, v);
     }
-    for (const c of children.flat()) {
+    for (const c of children.flat(Infinity)) {
       if (c === null || c === undefined || c === false) continue;
       node.append(c instanceof Node ? c : document.createTextNode(String(c)));
     }
@@ -257,7 +269,26 @@ const App = (() => {
     start();
   }
 
+  /* ---------------- navigasi kasir ---------------- */
+
+  const KASIR_NAV = [
+    ["/kasir", "Pesanan Baru"],
+    ["/dapur", "Antrean Dapur"],
+    ["/kasir/riwayat", "Riwayat"],
+    ["/kasir/pengeluaran", "Pengeluaran"],
+    ["/kasir/laporan", "Laporan"],
+    ["/kasir/menu", "Kelola Menu"],
+    ["/kasir/akun", "Akun"],
+  ];
+
+  function renderNav(nav) {
+    nav.setAttribute("aria-label", "Menu utama");
+    nav.replaceChildren(...KASIR_NAV.map(([href, label]) =>
+      h("a", { href, "aria-current": location.pathname === href ? "page" : null }, label)));
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
+    for (const nav of document.querySelectorAll("nav[data-nav]")) renderNav(nav);
     document.body.prepend(banner);
     document.body.append(toastWrap);
     setOnline(navigator.onLine);
@@ -268,5 +299,5 @@ const App = (() => {
     if (who) me().then((u) => (who.textContent = u.name)).catch(() => {});
   });
 
-  return { rp, jam, noPesanan, $, h, api, ApiError, toast, confirm, form, logout, me, poll };
+  return { rp, jam, noPesanan, tanggal, tanggalJam, today, $, h, api, ApiError, toast, confirm, form, logout, me, poll };
 })();

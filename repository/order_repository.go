@@ -4,13 +4,26 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
+	"time"
 
 	"FinalProjectBE/models"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-var ErrOrderNotFound = errors.New("pesanan tidak ditemukan")
+var (
+	ErrOrderNotFound   = errors.New("pesanan tidak ditemukan")
+	ErrOrderNotPending = errors.New("pesanan sudah diproses dapur")
+	ErrStatusChanged   = errors.New("status pesanan sudah berubah")
+	ErrUndoExpired     = errors.New("batas waktu membatalkan langkah sudah lewat")
+	ErrGrabCodeTaken   = errors.New("kode pesanan Grab sudah pernah dipakai")
+)
+
+// queueLockKey menjaga agar dua kasir yang menyimpan bersamaan tidak mendapat nomor yang sama.
+const queueLockKey = 7210532
 
 type OrderRepository struct {
 	db *pgxpool.Pool
@@ -20,6 +33,38 @@ func NewOrderRepository(db *pgxpool.Pool) *OrderRepository {
 	return &OrderRepository{db: db}
 }
 
+const orderColumns = `id, queue_number, order_date::text, source, COALESCE(grab_order_id, ''),
+	COALESCE(customer_name, ''), status, COALESCE(cancel_reason, ''), is_edited, cashier_id,
+	subtotal, discount, total, payment_method, amount_paid, change_amount,
+	confirmed_at, cooking_at, done_at, cancelled_at, created_at, updated_at`
+
+func scanOrder(row pgx.Row) (*models.Order, error) {
+	var o models.Order
+	o.Items = []models.OrderItem{}
+	err := row.Scan(&o.ID, &o.QueueNumber, &o.OrderDate, &o.Source, &o.GrabOrderID,
+		&o.CustomerName, &o.Status, &o.CancelReason, &o.IsEdited, &o.CashierID,
+		&o.Subtotal, &o.Discount, &o.Total, &o.PaymentMethod, &o.AmountPaid, &o.ChangeAmount,
+		&o.ConfirmedAt, &o.CookingAt, &o.DoneAt, &o.CancelledAt, &o.CreatedAt, &o.UpdatedAt)
+	if err != nil {
+		return nil, err
+	}
+	return &o, nil
+}
+
+func nullable(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func isGrabCodeConflict(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "idx_orders_grab_order_id"
+}
+
+// Create menyimpan pesanan beserta item-itemnya dalam satu transaksi.
+// Nomor pesanan dan tanggal (WIB) ditentukan di sini, di bawah kunci, agar tidak kembar.
 func (r *OrderRepository) Create(ctx context.Context, order *models.Order) (*models.Order, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
@@ -27,45 +72,174 @@ func (r *OrderRepository) Create(ctx context.Context, order *models.Order) (*mod
 	}
 	defer tx.Rollback(ctx)
 
-	queryOrder := `INSERT INTO orders
-	                 (queue_number, customer_name, status, subtotal, discount, total,
-	                  payment_method, amount_paid, change_amount)
-	               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-	               RETURNING id, created_at, updated_at`
-	err = tx.QueryRow(ctx, queryOrder,
-		order.QueueNumber, order.CustomerName, order.Status,
-		order.Subtotal, order.Discount, order.Total,
-		order.PaymentMethod, order.AmountPaid, order.ChangeAmount).
-		Scan(&order.ID, &order.CreatedAt, &order.UpdatedAt)
-	if err != nil {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, queueLockKey); err != nil {
 		return nil, err
 	}
 
-	queryItem := `INSERT INTO order_items
-	                (order_id, menu_item_id, menu_name, variant_id, variant_name, quantity, note, price_at_order)
-	              VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7, $8)
-	              RETURNING id`
-	for i := range order.Items {
-		order.Items[i].OrderID = order.ID
-		it := order.Items[i]
-		err = tx.QueryRow(ctx, queryItem,
-			order.ID, it.MenuItemID, it.MenuName, it.VariantID, it.VariantName,
-			it.Quantity, it.Note, it.PriceAtOrder).
-			Scan(&order.Items[i].ID)
-		if err != nil {
-			return nil, err
+	row := tx.QueryRow(ctx, `
+		WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Jakarta')::date AS d)
+		INSERT INTO orders
+		  (queue_number, order_date, source, grab_order_id, customer_name, status,
+		   subtotal, discount, total, payment_method, amount_paid, change_amount, cashier_id)
+		SELECT COALESCE((SELECT MAX(queue_number) FROM orders WHERE order_date = today.d), 0) + 1,
+		       today.d, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+		FROM today
+		RETURNING `+orderColumns,
+		order.Source, nullable(order.GrabOrderID), nullable(order.CustomerName), order.Status,
+		order.Subtotal, order.Discount, order.Total,
+		order.PaymentMethod, order.AmountPaid, order.ChangeAmount, order.CashierID)
+	saved, err := scanOrder(row)
+	if err != nil {
+		if isGrabCodeConflict(err) {
+			return nil, ErrGrabCodeTaken
 		}
+		return nil, err
 	}
+
+	if err := insertItems(ctx, tx, saved.ID, order.Items); err != nil {
+		return nil, err
+	}
+	saved.Items = order.Items
 
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return order, nil
+	return saved, nil
+}
+
+func insertItems(ctx context.Context, tx pgx.Tx, orderID int64, items []models.OrderItem) error {
+	query := `INSERT INTO order_items
+	            (order_id, menu_item_id, menu_name, variant_id, variant_name, quantity, note, price_at_order)
+	          VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, NULLIF($7, ''), $8)
+	          RETURNING id`
+	for i := range items {
+		items[i].OrderID = orderID
+		it := items[i]
+		if err := tx.QueryRow(ctx, query,
+			orderID, it.MenuItemID, it.MenuName, it.VariantID, it.VariantName,
+			it.Quantity, it.Note, it.PriceAtOrder).Scan(&items[i].ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Update mengganti isi pesanan yang masih Menunggu (FR-20) dan menandainya "Diubah".
+func (r *OrderRepository) Update(ctx context.Context, order *models.Order) (*models.Order, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback(ctx)
+
+	row := tx.QueryRow(ctx, `
+		UPDATE orders
+		SET customer_name = $2, grab_order_id = $3, subtotal = $4, discount = $5, total = $6,
+		    amount_paid = $7, change_amount = $8, is_edited = true, updated_at = now()
+		WHERE id = $1 AND status = 'pending'
+		RETURNING `+orderColumns,
+		order.ID, nullable(order.CustomerName), nullable(order.GrabOrderID),
+		order.Subtotal, order.Discount, order.Total, order.AmountPaid, order.ChangeAmount)
+	saved, err := scanOrder(row)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, r.whyNotChanged(ctx, order.ID, ErrOrderNotPending)
+		}
+		if isGrabCodeConflict(err) {
+			return nil, ErrGrabCodeTaken
+		}
+		return nil, err
+	}
+
+	if _, err := tx.Exec(ctx, `DELETE FROM order_items WHERE order_id = $1`, order.ID); err != nil {
+		return nil, err
+	}
+	if err := insertItems(ctx, tx, saved.ID, order.Items); err != nil {
+		return nil, err
+	}
+	saved.Items = order.Items
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return saved, nil
+}
+
+// whyNotChanged membedakan pesanan yang tidak ada dari pesanan yang statusnya sudah berubah.
+func (r *OrderRepository) whyNotChanged(ctx context.Context, id int64, otherwise error) error {
+	var exists bool
+	if err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM orders WHERE id = $1)`, id).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return ErrOrderNotFound
+	}
+	return otherwise
+}
+
+// Transition memindahkan status dari `from` ke `to` secara atomik dan mencatat waktunya.
+// Jika status sudah bukan `from` (misalnya kasir dan koki menekan bersamaan), hasilnya ErrStatusChanged.
+func (r *OrderRepository) Transition(ctx context.Context, id int64, from, to, reason string) (*models.Order, error) {
+	var stamp string
+	switch to {
+	case models.StatusCooking:
+		stamp = "cooking_at = now(),"
+	case models.StatusDone:
+		stamp = "done_at = now(),"
+	case models.StatusCancelled:
+		stamp = "cancelled_at = now(), cancel_reason = $4,"
+	default:
+		return nil, fmt.Errorf("status tujuan tidak dikenal: %s", to)
+	}
+
+	args := []any{id, from, to}
+	if to == models.StatusCancelled {
+		args = append(args, reason)
+	}
+	row := r.db.QueryRow(ctx, `
+		UPDATE orders SET `+stamp+` status = $3, updated_at = now()
+		WHERE id = $1 AND status = $2
+		RETURNING `+orderColumns, args...)
+	o, err := scanOrder(row)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, r.whyNotChanged(ctx, id, ErrStatusChanged)
+		}
+		return nil, err
+	}
+	return o, r.attachItems(ctx, []*models.Order{o})
+}
+
+// Undo mengembalikan satu langkah status yang baru saja ditekan koki (FR-17).
+func (r *OrderRepository) Undo(ctx context.Context, id int64, window time.Duration) (*models.Order, error) {
+	secs := window.Seconds()
+	row := r.db.QueryRow(ctx, `
+		UPDATE orders SET
+		  status     = CASE status WHEN 'cooking' THEN 'pending' ELSE 'cooking' END,
+		  cooking_at = CASE status WHEN 'cooking' THEN NULL ELSE cooking_at END,
+		  done_at    = NULL,
+		  updated_at = now()
+		WHERE id = $1 AND (
+		  (status = 'cooking' AND cooking_at > now() - make_interval(secs => $2)) OR
+		  (status = 'done'    AND done_at    > now() - make_interval(secs => $2))
+		)
+		RETURNING `+orderColumns, id, secs)
+	o, err := scanOrder(row)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, r.whyNotChanged(ctx, id, ErrUndoExpired)
+		}
+		return nil, err
+	}
+	return o, r.attachItems(ctx, []*models.Order{o})
 }
 
 type OrderFilter struct {
 	Status string
 	Date   string
+	Source string
+	// Search mencari nomor pesanan (mis. "12" atau "#012") atau Kode Pesanan Grab.
+	Search string
 	// Active hanya mengambil pesanan Menunggu dan Sedang Dimasak,
 	// diurutkan dari yang paling lama (FIFO) untuk antrean dapur.
 	Active bool
@@ -73,178 +247,131 @@ type OrderFilter struct {
 	Limit  int
 }
 
+func likePattern(s string) string {
+	s = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.ToUpper(s))
+	return "%" + s + "%"
+}
+
 func (r *OrderRepository) FindAll(ctx context.Context, f OrderFilter) ([]models.Order, int, error) {
 	where := " WHERE 1=1"
 	args := []interface{}{}
 	n := 1
-
-	if f.Status != "" {
-		where += fmt.Sprintf(" AND status = $%d", n)
-		args = append(args, f.Status)
+	add := func(cond string, v any) {
+		where += fmt.Sprintf(" AND "+cond, n)
+		args = append(args, v)
 		n++
 	}
+
+	if f.Status != "" {
+		add("status = $%d", f.Status)
+	}
 	if f.Date != "" {
-		where += fmt.Sprintf(" AND created_at::date = $%d::date", n)
-		args = append(args, f.Date)
-		n++
+		add("order_date = $%d::date", f.Date)
+	}
+	if f.Source != "" {
+		add("source = $%d", f.Source)
+	}
+	if q := strings.TrimSpace(f.Search); q != "" {
+		num := strings.TrimLeft(strings.TrimPrefix(q, "#"), "0")
+		if v, err := strconv.Atoi(num); err == nil && v > 0 && len(num) <= 5 {
+			where += fmt.Sprintf(" AND (queue_number = $%d OR UPPER(grab_order_id) LIKE $%d)", n, n+1)
+			args = append(args, v, likePattern(q))
+			n += 2
+		} else {
+			add("UPPER(grab_order_id) LIKE $%d", likePattern(q))
+		}
 	}
 	if f.Active {
 		where += " AND status IN ('pending', 'cooking')"
 	}
-	sortDir := "DESC"
-	if f.Active {
-		sortDir = "ASC"
+
+	order := " ORDER BY created_at DESC, id DESC"
+	switch {
+	case f.Active:
+		order = " ORDER BY created_at ASC, id ASC"
+	case f.Status == models.StatusDone:
+		order = " ORDER BY COALESCE(done_at, updated_at) DESC, id DESC"
 	}
 
-	// Hitung total baris dulu, untuk menyusun meta.
 	var totalItems int
-	countQuery := `SELECT COUNT(*) FROM orders` + where
-	if err := r.db.QueryRow(ctx, countQuery, args...).Scan(&totalItems); err != nil {
+	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM orders`+where, args...).Scan(&totalItems); err != nil {
 		return nil, 0, err
 	}
 
 	offset := (f.Page - 1) * f.Limit
-
-	queryOrders := `SELECT id, queue_number, customer_name, status,
-	                       subtotal, discount, total, payment_method, amount_paid, change_amount,
-	                       created_at, updated_at
-	                FROM orders` + where +
-		fmt.Sprintf(" ORDER BY created_at %s, id %s LIMIT $%d OFFSET $%d", sortDir, sortDir, n, n+1)
+	query := `SELECT ` + orderColumns + ` FROM orders` + where + order +
+		fmt.Sprintf(" LIMIT $%d OFFSET $%d", n, n+1)
 	args = append(args, f.Limit, offset)
 
-	rows, err := r.db.Query(ctx, queryOrders, args...)
+	rows, err := r.db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, 0, err
 	}
-	defer rows.Close()
-
-	orders := []models.Order{}
-	orderIndex := map[int64]int{}
-	orderIDs := []int64{}
-
+	ptrs := []*models.Order{}
 	for rows.Next() {
-		var o models.Order
-		o.Items = []models.OrderItem{}
-		if err := rows.Scan(&o.ID, &o.QueueNumber, &o.CustomerName, &o.Status,
-			&o.Subtotal, &o.Discount, &o.Total, &o.PaymentMethod, &o.AmountPaid, &o.ChangeAmount,
-			&o.CreatedAt, &o.UpdatedAt); err != nil {
+		o, err := scanOrder(rows)
+		if err != nil {
+			rows.Close()
 			return nil, 0, err
 		}
-		orderIndex[o.ID] = len(orders)
-		orders = append(orders, o)
-		orderIDs = append(orderIDs, o.ID)
+		ptrs = append(ptrs, o)
 	}
+	rows.Close()
 	if err := rows.Err(); err != nil {
 		return nil, 0, err
 	}
 
-	if len(orderIDs) == 0 {
-		return orders, totalItems, nil
-	}
-
-	queryItems := `SELECT id, order_id, COALESCE(menu_item_id, 0), menu_name, variant_id,
-	                      COALESCE(variant_name, ''), quantity, COALESCE(note, ''), price_at_order
-	               FROM order_items
-	               WHERE order_id = ANY($1)
-	               ORDER BY id`
-	itemRows, err := r.db.Query(ctx, queryItems, orderIDs)
-	if err != nil {
+	if err := r.attachItems(ctx, ptrs); err != nil {
 		return nil, 0, err
 	}
-	defer itemRows.Close()
-
-	for itemRows.Next() {
-		var it models.OrderItem
-		if err := itemRows.Scan(&it.ID, &it.OrderID, &it.MenuItemID, &it.MenuName,
-			&it.VariantID, &it.VariantName, &it.Quantity, &it.Note, &it.PriceAtOrder); err != nil {
-			return nil, 0, err
-		}
-		idx := orderIndex[it.OrderID]
-		orders[idx].Items = append(orders[idx].Items, it)
+	orders := make([]models.Order, len(ptrs))
+	for i, p := range ptrs {
+		orders[i] = *p
 	}
-	if err := itemRows.Err(); err != nil {
-		return nil, 0, err
-	}
-
 	return orders, totalItems, nil
 }
 
-func (r *OrderRepository) FindByID(ctx context.Context, id int64) (*models.Order, error) {
-	queryOrder := `SELECT id, queue_number, customer_name, status,
-	                  subtotal, discount, total, payment_method, amount_paid, change_amount,
-	                  created_at, updated_at
-	           FROM orders WHERE id = $1`
-
-	var o models.Order
-	o.Items = []models.OrderItem{}
-	err := r.db.QueryRow(ctx, queryOrder, id).Scan(
-		&o.ID, &o.QueueNumber, &o.CustomerName, &o.Status,
-		&o.Subtotal, &o.Discount, &o.Total, &o.PaymentMethod, &o.AmountPaid, &o.ChangeAmount,
-		&o.CreatedAt, &o.UpdatedAt,
-	)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrOrderNotFound
-		}
-		return nil, err
+// attachItems memuat item untuk sekumpulan pesanan dengan satu query.
+func (r *OrderRepository) attachItems(ctx context.Context, orders []*models.Order) error {
+	if len(orders) == 0 {
+		return nil
+	}
+	index := make(map[int64]*models.Order, len(orders))
+	ids := make([]int64, len(orders))
+	for i, o := range orders {
+		index[o.ID] = o
+		ids[i] = o.ID
 	}
 
-	queryItems := `SELECT id, order_id, COALESCE(menu_item_id, 0), menu_name, variant_id,
-	                      COALESCE(variant_name, ''), quantity, COALESCE(note, ''), price_at_order
-	               FROM order_items WHERE order_id = $1 ORDER BY id`
-	rows, err := r.db.Query(ctx, queryItems, id)
+	rows, err := r.db.Query(ctx, `
+		SELECT id, order_id, COALESCE(menu_item_id, 0), menu_name, variant_id,
+		       COALESCE(variant_name, ''), quantity, COALESCE(note, ''), price_at_order
+		FROM order_items WHERE order_id = ANY($1) ORDER BY id`, ids)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
-
 	for rows.Next() {
 		var it models.OrderItem
 		if err := rows.Scan(&it.ID, &it.OrderID, &it.MenuItemID, &it.MenuName,
 			&it.VariantID, &it.VariantName, &it.Quantity, &it.Note, &it.PriceAtOrder); err != nil {
-			return nil, err
+			return err
 		}
+		o := index[it.OrderID]
 		o.Items = append(o.Items, it)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return &o, nil
+	return rows.Err()
 }
 
-func (r *OrderRepository) UpdateStatus(ctx context.Context, id int64, status string) (*models.Order, error) {
-	query := `UPDATE orders
-	          SET status = $1, updated_at = now()
-	          WHERE id = $2
-	          RETURNING id, queue_number, customer_name, status,
-	                    subtotal, discount, total, payment_method, amount_paid, change_amount,
-	                    created_at, updated_at`
-
-	var o models.Order
-	o.Items = []models.OrderItem{}
-	err := r.db.QueryRow(ctx, query, status, id).Scan(
-		&o.ID, &o.QueueNumber, &o.CustomerName, &o.Status,
-		&o.Subtotal, &o.Discount, &o.Total, &o.PaymentMethod, &o.AmountPaid, &o.ChangeAmount,
-		&o.CreatedAt, &o.UpdatedAt,
-	)
+func (r *OrderRepository) FindByID(ctx context.Context, id int64) (*models.Order, error) {
+	o, err := scanOrder(r.db.QueryRow(ctx, `SELECT `+orderColumns+` FROM orders WHERE id = $1`, id))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrOrderNotFound
 		}
 		return nil, err
 	}
-	return &o, nil
-}
-
-func (r *OrderRepository) CountOrdersToday(ctx context.Context) (int, error) {
-	query := `SELECT COUNT(*) FROM orders WHERE created_at::date = CURRENT_DATE`
-
-	var count int
-	if err := r.db.QueryRow(ctx, query).Scan(&count); err != nil {
-		return 0, err
-	}
-	return count, nil
+	return o, r.attachItems(ctx, []*models.Order{o})
 }
 
 // FindMenuPrices mengambil menu yang belum dihapus beserta seluruh variannya

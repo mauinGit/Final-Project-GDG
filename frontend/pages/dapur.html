@@ -12,12 +12,7 @@
 <body>
 <header class="topbar">
   <span class="brand">Kedai Mang Robin</span>
-  <nav id="kasirNav" class="hidden">
-    <a href="/kasir">Pesanan Baru</a>
-    <a href="/dapur" aria-current="page">Antrean Dapur</a>
-    <a href="/kasir/menu">Kelola Menu</a>
-    <a href="/kasir/akun">Akun</a>
-  </nav>
+  <nav id="kasirNav" class="hidden" data-nav></nav>
   <span class="spacer"></span>
   <span class="who" data-user-name></span>
   <button type="button" data-logout>Keluar</button>
@@ -27,9 +22,16 @@
   <div class="page-title">
     <h1>Antrean Dapur</h1>
     <span class="muted" id="queueInfo"></span>
+    <span class="spacer"></span>
+    <button type="button" class="btn-light hidden" id="soundBtn">🔔 Nyalakan bunyi</button>
   </div>
   <p class="muted hidden" id="readOnlyNote">Tampilan ini hanya untuk memantau. Status pesanan diubah oleh Koki di tablet dapur.</p>
   <div class="order-grid" id="queue"><p class="empty-state">Memuat antrean…</p></div>
+
+  <section class="done-section">
+    <h2>Selesai Hari Ini</h2>
+    <div class="order-grid compact" id="doneList"><p class="muted">Memuat…</p></div>
+  </section>
 </main>
 </body>
 </html>

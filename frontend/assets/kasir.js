@@ -1,12 +1,14 @@
 "use strict";
 
 document.addEventListener("DOMContentLoaded", () => {
-  const { $, h, api, rp, noPesanan, toast, confirm, poll } = App;
+  const { $, h, api, rp, noPesanan, toast, poll, today } = App;
 
   let categories = [];
   let activeCat = null;
-  // Baris keranjang: {key, menuId, variantId, name, variantName, price, qty, note}
+  // Baris keranjang: {menuId, variantId, name, variantName, price, qty, note}
   let cart = [];
+  let mode = "dine_in"; // dine_in | grab
+  let editing = null; // pesanan yang sedang diubah (FR-20)
 
   /* ---------------- menu ---------------- */
 
@@ -41,9 +43,7 @@ document.addEventListener("DOMContentLoaded", () => {
     grid.replaceChildren(...cat.menus.map((m) =>
       h("button", { type: "button", class: "menu-card", onclick: () => pickMenu(m) },
         h("span", { class: "name" }, m.name),
-        m.variants.length
-          ? h("span", { class: "tag" }, m.variants.length + " pilihan")
-          : null,
+        m.variants.length ? h("span", { class: "tag" }, m.variants.length + " pilihan") : null,
         h("span", { class: "price num" }, priceLabel(m)),
       )));
   }
@@ -79,12 +79,14 @@ document.addEventListener("DOMContentLoaded", () => {
   /* ---------------- keranjang ---------------- */
 
   function addToCart(m, v) {
-    const key = m.id + ":" + (v ? v.id : 0);
-    const line = cart.find((l) => l.key === key && !l.note);
+    const variantId = v ? v.id : null;
+    // Gabungkan dengan baris yang sama hanya bila baris itu belum punya catatan,
+    // agar 1 "tanpa sayur" dan 1 normal tetap dua baris.
+    const line = cart.find((l) => l.menuId === m.id && l.variantId === variantId && !l.note);
     if (line) line.qty++;
     else cart.push({
-      key, menuId: m.id, variantId: v ? v.id : null, name: m.name,
-      variantName: v ? v.name : "", price: v && v.price !== null ? v.price : m.price, qty: 1, note: "",
+      menuId: m.id, variantId, name: m.name, variantName: v ? v.name : "",
+      price: v && v.price !== null ? v.price : m.price, qty: 1, note: "",
     });
     renderCart();
   }
@@ -143,42 +145,112 @@ document.addEventListener("DOMContentLoaded", () => {
     renderChange();
   });
 
+  /* ---------------- mode: Di Tempat / Grab / Ubah ---------------- */
+
+  function setMode(m) {
+    mode = m;
+    for (const b of document.querySelectorAll("#modeSwitch button")) {
+      b.setAttribute("aria-pressed", String(b.dataset.mode === m));
+      b.disabled = !!editing && b.dataset.mode !== m;
+    }
+    for (const el of document.querySelectorAll(".grab-only")) el.classList.toggle("hidden", m !== "grab");
+    for (const el of document.querySelectorAll(".cash-only")) el.classList.toggle("hidden", m === "grab");
+    $(".cart").classList.toggle("is-grab", m === "grab");
+    updateLabels();
+  }
+
+  function updateLabels() {
+    const btn = $("#confirmBtn");
+    if (editing) btn.textContent = "Simpan Perubahan";
+    else btn.textContent = mode === "grab" ? "Konfirmasi Pesanan Grab" : "Konfirmasi Pesanan";
+    $("#pageTitle").textContent = editing ? "Ubah Pesanan " + noPesanan(editing.queue_number) : "Pesanan Baru";
+    $("#editBanner").classList.toggle("hidden", !editing);
+    if (editing) $("#editLabel").textContent = "Mengubah pesanan " + noPesanan(editing.queue_number);
+  }
+
+  $("#modeSwitch").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-mode]");
+    if (b && !b.disabled) setMode(b.dataset.mode);
+  });
+
   function clearCart() {
     cart = [];
-    $("#customer").value = "";
-    $("#paid").value = "";
+    editing = null;
+    for (const id of ["#customer", "#paid", "#grabCode", "#grabTotal"]) $(id).value = "";
     $("#cartError").textContent = "";
+    setMode(mode);
     renderCart();
   }
   $("#clearBtn").addEventListener("click", clearCart);
+  $("#cancelEdit").addEventListener("click", clearCart);
+
+  function startEdit(o) {
+    editing = o;
+    cart = o.items.map((it) => ({
+      menuId: it.menu_item_id, variantId: it.variant_id, name: it.menu_name, variantName: it.variant_name,
+      price: it.price_at_order, qty: it.quantity, note: it.note,
+    }));
+    $("#customer").value = o.customer_name || "";
+    $("#grabCode").value = o.grab_order_id || "";
+    $("#grabTotal").value = o.source === "grab" && o.total !== o.subtotal ? o.total : "";
+    $("#paid").value = o.source === "grab" ? "" : o.amount_paid;
+    $("#cartError").textContent = "";
+    setMode(o.source);
+    renderCart();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  /* ---------------- konfirmasi ---------------- */
+
+  function payload() {
+    const body = {
+      source: mode,
+      customer_name: $("#customer").value.trim(),
+      items: cart.map((l) => ({ menu_item_id: l.menuId, variant_id: l.variantId, quantity: l.qty, note: l.note.trim() })),
+    };
+    if (mode === "grab") {
+      body.grab_order_id = $("#grabCode").value.trim();
+      const gt = $("#grabTotal").value.trim();
+      if (gt !== "") body.grab_total = parseInt(gt, 10);
+    } else {
+      body.amount_paid = parseInt($("#paid").value, 10) || 0;
+    }
+    return body;
+  }
+
+  function validate(body) {
+    if (mode === "grab") {
+      if (!body.grab_order_id) return ["#grabCode", "Isi Kode Pesanan Grab"];
+      if ("grab_total" in body && (isNaN(body.grab_total) || body.grab_total < 0)) return ["#grabTotal", "Total Grab tidak valid"];
+    } else if (body.amount_paid < total()) {
+      return ["#paid", "Uang diterima kurang dari total"];
+    }
+    return null;
+  }
 
   $("#confirmBtn").addEventListener("click", async () => {
     const err = $("#cartError");
     err.textContent = "";
-    const customer = $("#customer").value.trim();
-    const paid = parseInt($("#paid").value, 10) || 0;
-
-    if (!customer) { err.textContent = "Isi nama pelanggan atau nomor meja"; $("#customer").focus(); return; }
-    if (paid < total()) { err.textContent = "Uang diterima kurang dari total"; $("#paid").focus(); return; }
+    const body = payload();
+    const invalid = validate(body);
+    if (invalid) {
+      err.textContent = invalid[1];
+      $(invalid[0]).focus();
+      return;
+    }
 
     const btn = $("#confirmBtn");
     btn.disabled = true;
     try {
-      const o = await api("/api/orders", {
-        method: "POST",
-        body: {
-          customer_name: customer,
-          payment_method: "cash",
-          amount_paid: paid,
-          items: cart.map((l) => ({
-            menu_item_id: l.menuId, variant_id: l.variantId, quantity: l.qty, note: l.note.trim(),
-          })),
-        },
-      });
-      toast(`Pesanan ${noPesanan(o.queue_number)} terkirim ke dapur. Kembalian ${rp(o.change_amount)}`, "ok");
+      const wasEditing = editing;
+      const o = wasEditing
+        ? await api(`/api/orders/${wasEditing.id}`, { method: "PUT", body })
+        : await api("/api/orders", { method: "POST", body });
       clearCart();
       loadOrders();
       loadStats();
+      if (wasEditing) toast(`Perubahan pesanan ${noPesanan(o.queue_number)} terkirim ke dapur`, "ok");
+      else doneDialog(o);
     } catch (e) {
       // Keranjang tidak dikosongkan agar pesanan tidak hilang (NFR-03).
       err.textContent = e.message;
@@ -188,40 +260,66 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  /* ---------------- pesanan aktif & ringkasan ---------------- */
-
-  async function cancelOrder(o) {
-    const ok = await confirm(`Batalkan pesanan ${noPesanan(o.queue_number)}?`,
-      "Pesanan akan hilang dari antrean dapur dan tidak dihitung sebagai pemasukan.",
-      { yes: "Batalkan Pesanan", danger: true });
-    if (!ok) return;
-    try {
-      await api(`/api/orders/${o.id}`, { method: "DELETE" });
-      toast("Pesanan dibatalkan", "ok");
-    } catch (e) {
-      toast(e.message, "error");
-    }
-    loadOrders();
-    loadStats();
+  // doneDialog: pesanan tersimpan. Satu klik lagi untuk mencetak struk (FR-23).
+  function doneDialog(o) {
+    const printBtn = h("button", { type: "button", class: "btn-big" }, "Cetak Struk");
+    const dlg = h("dialog", { class: "done-dialog" },
+      h("h2", {}, "Pesanan " + noPesanan(o.queue_number) + " terkirim ke dapur"),
+      o.source === "grab"
+        ? h("p", { class: "big-line" }, "Grab ", h("strong", {}, o.grab_order_id), " · Total ", h("strong", { class: "num" }, rp(o.total)))
+        : h("p", { class: "big-line" }, "Kembalian ", h("strong", { class: "num" }, rp(o.change_amount))),
+      h("div", { class: "dialog-actions" },
+        h("button", { type: "button", class: "btn-light", onclick: () => close() }, "Tutup"),
+        printBtn),
+    );
+    printBtn.addEventListener("click", () => { Orders.printReceipt(o); close(); });
+    function close() { dlg.close(); dlg.remove(); }
+    dlg.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+    document.body.append(dlg);
+    dlg.showModal();
+    printBtn.focus();
   }
+
+  /* ---------------- pesanan aktif & ringkasan ---------------- */
 
   async function loadOrders() {
     try {
-      const res = await api("/api/orders?active=1&limit=100");
-      const box = $("#activeOrders");
-      const orders = res.data || [];
-      if (!orders.length) {
-        box.replaceChildren(h("p", { class: "muted" }, "Tidak ada pesanan yang sedang menunggu atau dimasak."));
-        return;
-      }
-      box.replaceChildren(...orders.map((o) => {
-        const actions = o.status === "pending"
-          ? [h("button", { type: "button", class: "btn-danger", onclick: () => cancelOrder(o) }, "Batalkan")]
-          : [];
-        return Orders.card(o, actions, h("div", { class: "num" }, "Total " + rp(o.total)));
-      }));
+      const [active, done] = await Promise.all([
+        api("/api/orders?active=1&limit=100"),
+        api(`/api/orders?status=done&date=${today()}&limit=12`),
+      ]);
+      renderList($("#activeOrders"), active.data || [], "Tidak ada pesanan yang sedang menunggu atau dimasak.");
+      renderList($("#doneOrders"), done.data || [], "Belum ada pesanan selesai hari ini.");
     } catch (e) {
       /* banner koneksi sudah menjelaskan */
+    }
+  }
+
+  function renderList(box, orders, emptyText) {
+    // Lewati render bila data sama, supaya tombol tidak berganti saat sedang diketuk.
+    const key = JSON.stringify(orders);
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    if (!orders.length) {
+      box.replaceChildren(h("p", { class: "muted" }, emptyText));
+      return;
+    }
+    box.replaceChildren(...orders.map((o) => {
+      const actions = [h("button", { type: "button", class: "btn-light btn-small", onclick: () => Orders.printReceipt(o) }, "Struk")];
+      if (o.status === "pending") {
+        actions.unshift(
+          h("button", { type: "button", class: "btn-light btn-small", onclick: () => startEdit(o) }, "Ubah"),
+          h("button", { type: "button", class: "btn-danger btn-small", onclick: () => cancel(o) }, "Batalkan"));
+      }
+      return Orders.card(o, actions, h("div", { class: "num total-line" }, "Total " + rp(o.total)));
+    }));
+  }
+
+  async function cancel(o) {
+    if (await Orders.cancelDialog(o)) {
+      if (editing && editing.id === o.id) clearCart();
+      loadOrders();
+      loadStats();
     }
   }
 
@@ -229,17 +327,20 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const r = await api("/api/reports/daily");
       $("#stats").replaceChildren(...[
-        ["Jumlah pesanan", r.total_orders - r.cancelled_orders],
-        ["Pemasukan", rp(r.net_revenue)],
-        ["Dibatalkan", r.cancelled_orders],
-      ].map(([k, v]) => h("div", { class: "stat" }, h("div", { class: "k" }, k), h("div", { class: "v num" }, v))));
+        ["Pemasukan hari ini", rp(r.income), ""],
+        ["Pengeluaran hari ini", rp(r.expenses), ""],
+        [r.profit < 0 ? "Rugi hari ini" : "Laba hari ini", rp(Math.abs(r.profit)), r.profit < 0 ? "neg" : "pos"],
+        ["Jumlah pesanan", r.total_orders, ""],
+      ].map(([k, v, cls]) => h("div", { class: "stat " + cls }, h("div", { class: "k" }, k), h("div", { class: "v num" }, v))));
     } catch (e) {
       /* abaikan */
     }
   }
 
+  setMode("dine_in");
   renderCart();
   loadMenu();
   loadStats();
   poll(loadOrders, 3000);
+  setInterval(() => { if (!document.hidden) loadStats(); }, 30000);
 });
