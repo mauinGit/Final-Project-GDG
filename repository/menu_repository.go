@@ -12,11 +12,12 @@ import (
 )
 
 var (
-	ErrMenuItemNotFound = errors.New("menu tidak ditemukan")
-	ErrCategoryNotFound = errors.New("kategori tidak ditemukan")
-	ErrVariantNotFound  = errors.New("varian tidak ditemukan")
-	ErrCategoryNotEmpty = errors.New("kategori masih berisi menu")
-	ErrInvalidOrderList = errors.New("daftar urutan tidak cocok dengan data")
+	ErrMenuItemNotFound  = errors.New("menu tidak ditemukan")
+	ErrMenuImageNotFound = errors.New("foto menu tidak ditemukan")
+	ErrCategoryNotFound  = errors.New("kategori tidak ditemukan")
+	ErrVariantNotFound   = errors.New("varian tidak ditemukan")
+	ErrCategoryNotEmpty  = errors.New("kategori masih berisi menu")
+	ErrInvalidOrderList  = errors.New("daftar urutan tidak cocok dengan data")
 )
 
 // Semua query di sini mengabaikan baris yang sudah dihapus (deleted_at terisi).
@@ -40,7 +41,7 @@ func (r *MenuRepository) ListCategories(ctx context.Context, includeInactive boo
 	catIndex := map[int64]int{}
 
 	rows, err := r.pool.Query(ctx, `
-		SELECT id, name, sort_order FROM categories
+		SELECT id, name, icon, sort_order FROM categories
 		WHERE deleted_at IS NULL
 		ORDER BY sort_order, id`)
 	if err != nil {
@@ -48,7 +49,7 @@ func (r *MenuRepository) ListCategories(ctx context.Context, includeInactive boo
 	}
 	for rows.Next() {
 		var c models.Category
-		if err := rows.Scan(&c.ID, &c.Name, &c.SortOrder); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Icon, &c.SortOrder); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -62,7 +63,8 @@ func (r *MenuRepository) ListCategories(ctx context.Context, includeInactive boo
 	}
 
 	menus, err := r.queryMenus(ctx, `
-		SELECT m.id, m.category_id, m.name, m.price, m.is_active, m.sort_order, m.created_at, m.updated_at
+		SELECT m.id, m.category_id, m.name, m.price, m.is_active, m.sort_order, m.created_at, m.updated_at,
+			`+imageVersion+`
 		FROM menu_items m
 		JOIN categories c ON c.id = m.category_id AND c.deleted_at IS NULL
 		WHERE m.deleted_at IS NULL AND ($1 OR m.is_active)
@@ -104,10 +106,12 @@ func (r *MenuRepository) queryMenus(ctx context.Context, query string, args ...a
 	menus := []models.MenuItem{}
 	for rows.Next() {
 		var m models.MenuItem
+		var version *int64
 		if err := rows.Scan(&m.ID, &m.CategoryID, &m.Name, &m.Price, &m.IsActive,
-			&m.SortOrder, &m.CreatedAt, &m.UpdatedAt); err != nil {
+			&m.SortOrder, &m.CreatedAt, &m.UpdatedAt, &version); err != nil {
 			return nil, err
 		}
+		m.ImageURL = imageURL(m.ID, version)
 		menus = append(menus, m)
 	}
 	return menus, rows.Err()
@@ -141,10 +145,13 @@ func (r *MenuRepository) variantsFor(ctx context.Context, menuIDs []int64, inclu
 // ---------------------------------------------------------------- kategori
 
 func (r *MenuRepository) CreateCategory(ctx context.Context, c *models.Category) error {
+	if c.Icon == "" {
+		c.Icon = models.GuessCategoryIcon(c.Name)
+	}
 	err := r.pool.QueryRow(ctx, `
-		INSERT INTO categories (name, sort_order)
-		VALUES ($1, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories WHERE deleted_at IS NULL))
-		RETURNING id, sort_order`, c.Name).Scan(&c.ID, &c.SortOrder)
+		INSERT INTO categories (name, icon, sort_order)
+		VALUES ($1, $2, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM categories WHERE deleted_at IS NULL))
+		RETURNING id, sort_order`, c.Name, c.Icon).Scan(&c.ID, &c.SortOrder)
 	if err != nil {
 		return fmt.Errorf("gagal menyimpan kategori: %w", err)
 	}
@@ -154,9 +161,9 @@ func (r *MenuRepository) CreateCategory(ctx context.Context, c *models.Category)
 
 func (r *MenuRepository) UpdateCategory(ctx context.Context, c *models.Category) error {
 	err := r.pool.QueryRow(ctx, `
-		UPDATE categories SET name = $1, updated_at = now()
-		WHERE id = $2 AND deleted_at IS NULL
-		RETURNING sort_order`, c.Name, c.ID).Scan(&c.SortOrder)
+		UPDATE categories SET name = $1, icon = $2, updated_at = now()
+		WHERE id = $3 AND deleted_at IS NULL
+		RETURNING sort_order`, c.Name, c.Icon, c.ID).Scan(&c.SortOrder)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrCategoryNotFound
 	}
@@ -232,8 +239,9 @@ func (r *MenuRepository) CreateMenu(ctx context.Context, m *models.MenuItem) err
 
 func (r *MenuRepository) FindMenuByID(ctx context.Context, id int64) (*models.MenuItem, error) {
 	menus, err := r.queryMenus(ctx, `
-		SELECT id, category_id, name, price, is_active, sort_order, created_at, updated_at
-		FROM menu_items WHERE id = $1 AND deleted_at IS NULL`, id)
+		SELECT m.id, m.category_id, m.name, m.price, m.is_active, m.sort_order, m.created_at, m.updated_at,
+			`+imageVersion+`
+		FROM menu_items m WHERE m.id = $1 AND m.deleted_at IS NULL`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -434,4 +442,58 @@ func (r *MenuRepository) reorder(ctx context.Context, ids []int64, currentQuery,
 		}
 	}
 	return tx.Commit(ctx)
+}
+
+// ---------------------------------------------------------------- foto menu
+
+// imageVersion mengambil waktu ubah foto (detik) sebagai penanda versi URL,
+// sehingga browser boleh menyimpan foto lama selamanya tanpa salah tampil.
+const imageVersion = `(SELECT EXTRACT(EPOCH FROM i.updated_at)::bigint FROM menu_images i WHERE i.menu_item_id = m.id)`
+
+func imageURL(menuID int64, version *int64) *string {
+	if version == nil {
+		return nil
+	}
+	u := fmt.Sprintf("/api/menu/%d/image?v=%d", menuID, *version)
+	return &u
+}
+
+// SetMenuImage menyimpan atau mengganti foto menu.
+func (r *MenuRepository) SetMenuImage(ctx context.Context, menuID int64, contentType string, data []byte) error {
+	tag, err := r.pool.Exec(ctx, `
+		INSERT INTO menu_images (menu_item_id, content_type, data, updated_at)
+		SELECT id, $2, $3, clock_timestamp() FROM menu_items WHERE id = $1 AND deleted_at IS NULL
+		ON CONFLICT (menu_item_id) DO UPDATE
+			SET content_type = EXCLUDED.content_type, data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+		menuID, contentType, data)
+	if err != nil {
+		return fmt.Errorf("gagal menyimpan foto menu: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrMenuItemNotFound
+	}
+	return nil
+}
+
+// DeleteMenuImage menghapus foto menu; menu kembali memakai ikon kategori.
+func (r *MenuRepository) DeleteMenuImage(ctx context.Context, menuID int64) error {
+	if _, err := r.pool.Exec(ctx, `DELETE FROM menu_images WHERE menu_item_id = $1`, menuID); err != nil {
+		return fmt.Errorf("gagal menghapus foto menu: %w", err)
+	}
+	return nil
+}
+
+// GetMenuImage mengambil foto menu. ErrMenuImageNotFound bila belum ada.
+func (r *MenuRepository) GetMenuImage(ctx context.Context, menuID int64) (string, []byte, error) {
+	var ct string
+	var data []byte
+	err := r.pool.QueryRow(ctx,
+		`SELECT content_type, data FROM menu_images WHERE menu_item_id = $1`, menuID).Scan(&ct, &data)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil, ErrMenuImageNotFound
+	}
+	if err != nil {
+		return "", nil, fmt.Errorf("gagal mengambil foto menu: %w", err)
+	}
+	return ct, data, nil
 }

@@ -1,10 +1,41 @@
 package models
 
-import "time"
+import (
+	"regexp"
+	"strings"
+	"time"
+)
+
+// Ikon kategori dipakai sebagai gambar cadangan untuk menu yang tidak punya foto.
+const (
+	IconMakanan = "makanan" // ayam goreng
+	IconMinuman = "minuman" // botol
+	IconSnack   = "snack"   // kentang goreng
+)
+
+var CategoryIcons = []string{IconMakanan, IconMinuman, IconSnack}
+
+var (
+	drinkWords = regexp.MustCompile(`minum|drink|jus|juice|kopi|coffee|teh|tea|^es |es|susu|soda`)
+	snackWords = regexp.MustCompile(`snack|camilan|cemilan|gorengan|kentang|jajan|cemil|dessert|pencuci`)
+)
+
+// GuessCategoryIcon menebak ikon dari nama kategori, misal "Minuman" → minuman.
+func GuessCategoryIcon(name string) string {
+	n := strings.ToLower(name)
+	switch {
+	case drinkWords.MatchString(n):
+		return IconMinuman
+	case snackWords.MatchString(n):
+		return IconSnack
+	}
+	return IconMakanan
+}
 
 type Category struct {
 	ID        int64      `json:"id"`
 	Name      string     `json:"name"`
+	Icon      string     `json:"icon"`
 	SortOrder int        `json:"sort_order"`
 	Menus     []MenuItem `json:"menus"`
 }
@@ -16,6 +47,7 @@ type MenuItem struct {
 	Price      int           `json:"price"`
 	IsActive   bool          `json:"is_active"`
 	SortOrder  int           `json:"sort_order"`
+	ImageURL   *string       `json:"image_url"` // nil bila belum ada foto
 	Variants   []MenuVariant `json:"variants"`
 	CreatedAt  time.Time     `json:"created_at"`
 	UpdatedAt  time.Time     `json:"updated_at"`

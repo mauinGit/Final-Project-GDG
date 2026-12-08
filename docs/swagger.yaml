@@ -14,6 +14,10 @@ definitions:
     type: object
   controllers.categoryRequest:
     properties:
+      icon:
+        description: makanan | minuman | snack; kosong = ditebak dari nama
+        example: makanan
+        type: string
       name:
         type: string
     type: object
@@ -152,6 +156,8 @@ definitions:
     type: object
   models.Category:
     properties:
+      icon:
+        type: string
       id:
         type: integer
       menus:
@@ -288,6 +294,9 @@ definitions:
         type: string
       id:
         type: integer
+      image_url:
+        description: nil bila belum ada foto
+        type: string
       is_active:
         type: boolean
       name:
@@ -868,6 +877,76 @@ paths:
         "204":
           description: No Content
       summary: Aktifkan atau nonaktifkan menu
+      tags:
+      - menu
+  /menu/{id}/image:
+    delete:
+      parameters:
+      - description: ID menu
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+      summary: Hapus foto menu (kembali memakai ikon kategori)
+      tags:
+      - menu
+    get:
+      parameters:
+      - description: ID menu
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - image/jpeg
+      - image/png
+      - image/webp
+      responses:
+        "200":
+          description: OK
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Foto menu
+      tags:
+      - menu
+    put:
+      consumes:
+      - multipart/form-data
+      description: 'Multipart field "image": JPG, PNG, atau WebP, maksimal 1 MB.'
+      parameters:
+      - description: ID menu
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Foto menu
+        in: formData
+        name: image
+        required: true
+        type: file
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Pasang atau ganti foto menu
       tags:
       - menu
   /menu/{id}/variants:

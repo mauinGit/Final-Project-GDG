@@ -1,7 +1,7 @@
 "use strict";
 
 document.addEventListener("DOMContentLoaded", () => {
-  const { $, h, api, rp, noPesanan, toast, poll, today } = App;
+  const { $, h, api, rp, noPesanan, toast, poll, today, icon, thumb } = App;
 
   let categories = [];
   let activeCat = null;
@@ -9,6 +9,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let cart = [];
   let mode = "dine_in"; // dine_in | grab
   let editing = null; // pesanan yang sedang diubah (FR-20)
+  let cartVisible = false;
 
   /* ---------------- menu ---------------- */
 
@@ -33,19 +34,42 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
+    const q = $("#menuSearch").value.trim().toLowerCase();
+    tabs.classList.toggle("hidden", !!q);
     tabs.replaceChildren(...categories.map((c) =>
       h("button", {
         type: "button", "aria-pressed": String(c.id === activeCat),
         onclick: () => { activeCat = c.id; renderMenu(); },
-      }, c.name)));
+      }, h("span", { class: "chip-art" }, icon(c.icon || "makanan", "art")), c.name)));
 
-    const cat = categories.find((c) => c.id === activeCat);
-    grid.replaceChildren(...cat.menus.map((m) =>
-      h("button", { type: "button", class: "menu-card", onclick: () => pickMenu(m) },
-        h("span", { class: "name" }, m.name),
-        m.variants.length ? h("span", { class: "tag" }, m.variants.length + " pilihan") : null,
-        h("span", { class: "price num" }, priceLabel(m)),
+    // Saat mencari, tampilkan hasil dari semua kategori.
+    const shown = q
+      ? categories.flatMap((c) => c.menus.filter((m) => m.name.toLowerCase().includes(q)).map((m) => [m, c]))
+      : categories.find((c) => c.id === activeCat).menus.map((m) => [m, categories.find((c) => c.id === activeCat)]);
+    if (!shown.length) {
+      grid.replaceChildren(h("p", { class: "empty-state" }, "Menu “" + q + "” tidak ditemukan."));
+      return;
+    }
+    grid.replaceChildren(...shown.map(([m, c]) =>
+      h("button", { type: "button", class: "menu-card", onclick: () => pickMenu(m), "aria-label": "Tambah " + m.name },
+        thumb(m, c.icon),
+        h("span", { class: "info" },
+          h("span", { class: "name" }, m.name),
+          m.variants.length ? h("span", { class: "tag" }, m.variants.length + " pilihan") : null,
+          h("span", { class: "price num" }, priceLabel(m))),
+        h("span", { class: "add", "aria-hidden": "true" }, icon("plus")),
       )));
+  }
+
+  $("#menuSearch").addEventListener("input", renderMenu);
+
+  // menuInfo mencari foto & jenis kategori sebuah menu (untuk gambar kecil di keranjang).
+  function menuInfo(menuId) {
+    for (const c of categories) {
+      const m = c.menus.find((x) => x.id === menuId);
+      if (m) return { menu: m, kind: c.icon };
+    }
+    return { menu: null, kind: "makanan" };
   }
 
   function priceLabel(m) {
@@ -62,7 +86,7 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     const dlg = h("dialog", {},
-      h("h2", {}, "Pilih " + m.name),
+      h("h2", {}, "Pilih varian " + m.name),
       h("div", { class: "variant-grid" }, m.variants.map((v) =>
         h("button", { type: "button", onclick: () => { close(); addToCart(m, v); } },
           h("strong", {}, v.name),
@@ -96,25 +120,33 @@ document.addEventListener("DOMContentLoaded", () => {
   function renderCart() {
     const box = $("#cartLines");
     if (!cart.length) {
-      box.replaceChildren(h("p", { class: "cart-empty" }, "Pilih menu di sebelah kiri."));
+      box.replaceChildren(h("div", { class: "cart-empty" }, icon("bag"), "Belum ada menu. Ketuk menu untuk menambahkan."));
     } else {
       box.replaceChildren(...cart.map((l, i) => {
-        const note = h("input", { value: l.note, placeholder: "Catatan, misal: tanpa sayur", maxlength: "200", "aria-label": "Catatan " + l.name });
+        const note = h("input", { class: "note-input", value: l.note, placeholder: "+ Catatan, misal: tanpa sayur", maxlength: "200", "aria-label": "Catatan " + l.name });
         note.addEventListener("input", () => (l.note = note.value));
+        const info = menuInfo(l.menuId);
         return h("div", { class: "cart-line" },
+          thumb(info.menu, info.kind, "thumb thumb-sm"),
           h("div", { class: "row1" },
-            h("span", {}, l.name, l.variantName ? " — " + l.variantName : ""),
+            h("span", {}, l.name, l.variantName ? h("span", { class: "vname" }, " · " + l.variantName) : null),
             h("span", { class: "num" }, rp(l.price * l.qty))),
           h("div", { class: "row2" },
-            h("button", { type: "button", class: "qty-btn", "aria-label": "Kurangi " + l.name, onclick: () => changeQty(i, -1) }, "−"),
-            h("span", { class: "qty num" }, l.qty),
-            h("button", { type: "button", class: "qty-btn", "aria-label": "Tambah " + l.name, onclick: () => changeQty(i, 1) }, "+"),
-            h("span", { class: "muted num" }, "@ " + rp(l.price))),
+            h("span", { class: "stepper" },
+              h("button", { type: "button", class: "qty-btn", "aria-label": "Kurangi " + l.name, onclick: () => changeQty(i, -1) }, icon(l.qty === 1 ? "trash" : "minus")),
+              h("span", { class: "qty num" }, l.qty),
+              h("button", { type: "button", class: "qty-btn", "aria-label": "Tambah " + l.name, onclick: () => changeQty(i, 1) }, icon("plus"))),
+            h("span", { class: "each num" }, "@ " + rp(l.price))),
           note);
       }));
     }
     $("#total").textContent = rp(total());
     $("#confirmBtn").disabled = !cart.length;
+    const count = cart.reduce((t, l) => t + l.qty, 0);
+    $("#cartCount").textContent = count;
+    $("#fabCount").textContent = count;
+    $("#fabTotal").textContent = rp(total());
+    $("#cartFab").classList.toggle("show", count > 0 && !cartVisible);
     renderChange();
   }
 
@@ -262,8 +294,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // doneDialog: pesanan tersimpan. Satu klik lagi untuk mencetak struk (FR-23).
   function doneDialog(o) {
-    const printBtn = h("button", { type: "button", class: "btn-big" }, "Cetak Struk");
+    const printBtn = h("button", { type: "button" }, icon("printer"), "Cetak Struk");
     const dlg = h("dialog", { class: "done-dialog" },
+      h("div", { class: "done-icon" }, icon("check")),
       h("h2", {}, "Pesanan " + noPesanan(o.queue_number) + " terkirim ke dapur"),
       o.source === "grab"
         ? h("p", { class: "big-line" }, "Grab ", h("strong", {}, o.grab_order_id), " · Total ", h("strong", { class: "num" }, rp(o.total)))
@@ -305,11 +338,11 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     box.replaceChildren(...orders.map((o) => {
-      const actions = [h("button", { type: "button", class: "btn-light btn-small", onclick: () => Orders.printReceipt(o) }, "Struk")];
+      const actions = [h("button", { type: "button", class: "btn-light btn-small", onclick: () => Orders.printReceipt(o) }, icon("printer"), "Struk")];
       if (o.status === "pending") {
         actions.unshift(
-          h("button", { type: "button", class: "btn-light btn-small", onclick: () => startEdit(o) }, "Ubah"),
-          h("button", { type: "button", class: "btn-danger btn-small", onclick: () => cancel(o) }, "Batalkan"));
+          h("button", { type: "button", class: "btn-light btn-small", onclick: () => startEdit(o) }, icon("edit"), "Ubah"),
+          h("button", { type: "button", class: "btn-danger btn-small", onclick: () => cancel(o) }, icon("close"), "Batalkan"));
       }
       return Orders.card(o, actions, h("div", { class: "num total-line" }, "Total " + rp(o.total)));
     }));
@@ -336,6 +369,13 @@ document.addEventListener("DOMContentLoaded", () => {
       /* abaikan */
     }
   }
+
+  $("#cartFab").addEventListener("click", () => $("#cart").scrollIntoView({ behavior: "smooth", block: "start" }));
+  // Tombol melayang disembunyikan saat keranjang sudah terlihat di layar.
+  new IntersectionObserver(([e]) => {
+    cartVisible = e.isIntersecting;
+    $("#cartFab").classList.toggle("show", cart.length > 0 && !cartVisible);
+  }, { threshold: 0.05 }).observe($("#cart"));
 
   setMode("dine_in");
   renderCart();

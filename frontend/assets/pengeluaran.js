@@ -48,12 +48,12 @@ document.addEventListener("DOMContentLoaded", () => {
       h("thead", {}, h("tr", {},
         h("th", {}, "Kategori"), h("th", {}, "Keterangan"), h("th", { class: "num" }, "Nominal"), h("th", {}, ""))),
       h("tbody", {}, list.map((e) => h("tr", {},
-        h("td", {}, label(e.category)),
+        h("td", {}, h("span", { class: "cat-chip" }, label(e.category))),
         h("td", {}, e.description),
         h("td", { class: "num" }, rp(e.amount)),
         h("td", {}, h("div", { class: "row-actions" },
-          h("button", { type: "button", class: "btn-light btn-small", onclick: () => edit(e) }, "Ubah"),
-          h("button", { type: "button", class: "btn-danger btn-small", onclick: () => remove(e) }, "Hapus")))))),
+          h("button", { type: "button", class: "icon-btn", "aria-label": "Ubah", title: "Ubah", onclick: () => edit(e) }, App.icon("edit")),
+          h("button", { type: "button", class: "icon-btn danger", "aria-label": "Hapus", title: "Hapus", onclick: () => remove(e) }, App.icon("trash"))))))),
       h("tfoot", {}, h("tr", {}, h("td", { colspan: "2" }, "Total"), h("td", { class: "num" }, rp(total)), h("td", {}))),
     ));
   }

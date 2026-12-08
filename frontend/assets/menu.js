@@ -1,7 +1,7 @@
 "use strict";
 
 document.addEventListener("DOMContentLoaded", () => {
-  const { $, h, api, rp, toast, confirm, form } = App;
+  const { $, h, api, rp, toast, confirm, form, icon, thumb } = App;
   const list = $("#menuList");
   let categories = [];
 
@@ -46,40 +46,46 @@ document.addEventListener("DOMContentLoaded", () => {
     list.replaceChildren(...categories.map((cat, i) => renderCategory(cat, i)));
   }
 
+  const ICON_OPTIONS = [
+    { value: "makanan", label: "Makanan (ayam goreng)" },
+    { value: "minuman", label: "Minuman (botol)" },
+    { value: "snack", label: "Snack (kentang goreng)" },
+  ];
+
+  const iconBtn = (ic, label, onclick, opts = {}) =>
+    h("button", { type: "button", class: "icon-btn" + (opts.danger ? " danger" : ""), "aria-label": label, title: label, disabled: opts.disabled, onclick }, icon(ic));
+
   function moveButtons(index, total, onMove, label) {
     return [
-      h("button", {
-        type: "button", class: "btn-light btn-small", disabled: index === 0,
-        "aria-label": "Naikkan " + label, title: "Naikkan", onclick: () => onMove(-1),
-      }, "▲ Naik"),
-      h("button", {
-        type: "button", class: "btn-light btn-small", disabled: index === total - 1,
-        "aria-label": "Turunkan " + label, title: "Turunkan", onclick: () => onMove(1),
-      }, "▼ Turun"),
+      iconBtn("up", "Naikkan " + label, () => onMove(-1), { disabled: index === 0 }),
+      iconBtn("down", "Turunkan " + label, () => onMove(1), { disabled: index === total - 1 }),
     ];
   }
 
   function renderCategory(cat, index) {
     const head = h("div", { class: "cat-head" },
-      h("h2", {}, cat.name),
-      moveButtons(index, categories.length, (d) => moveCategory(index, d), "kategori " + cat.name),
-      h("button", { type: "button", class: "btn-light btn-small", onclick: () => editCategory(cat) }, "Ubah nama"),
-      h("button", { type: "button", class: "btn-danger btn-small", onclick: () => deleteCategory(cat) }, "Hapus"),
+      thumb(null, cat.icon, "thumb thumb-sm"),
+      h("h2", {}, cat.name, h("small", {}, cat.menus.length + " menu")),
+      h("span", { class: "cat-actions" },
+        moveButtons(index, categories.length, (d) => moveCategory(index, d), "kategori " + cat.name),
+        iconBtn("edit", "Ubah kategori " + cat.name, () => editCategory(cat)),
+        iconBtn("trash", "Hapus kategori " + cat.name, () => deleteCategory(cat), { danger: true })),
     );
 
     const rows = cat.menus.map((m, mi) => renderMenu(cat, m, mi));
 
     return h("section", { class: "panel cat-block" },
       head,
-      rows.length ? rows : h("p", { class: "muted" }, "Belum ada menu di kategori ini."),
-      h("button", { type: "button", class: "btn-light", onclick: () => addMenu(cat) }, "+ Tambah Menu di " + cat.name),
+      rows.length ? rows : h("p", { class: "muted cat-foot" }, "Belum ada menu di kategori ini."),
+      h("div", { class: "cat-foot" },
+        h("button", { type: "button", class: "btn-light btn-small", onclick: () => addMenu(cat) }, icon("plus"), "Tambah menu")),
     );
   }
 
   function toggle(checked, label, onChange) {
     const input = h("input", { type: "checkbox", checked, "aria-label": label });
     input.addEventListener("change", () => onChange(input.checked));
-    return h("label", { class: "switch" },
+    return h("label", { class: "switch", title: checked ? "Tersedia" : "Habis" },
       input, h("span", { class: "track" }),
       h("span", { class: "state" }, checked ? "Tersedia" : "Habis"));
   }
@@ -88,31 +94,105 @@ document.addEventListener("DOMContentLoaded", () => {
     const variants = m.variants.length
       ? h("ul", { class: "variant-list" }, m.variants.map((v) =>
           h("li", { class: v.is_active ? "" : "inactive" },
-            h("span", { class: "vname" }, v.name, " · ", v.price === null ? rp(m.price) + " (ikut menu)" : rp(v.price)),
+            h("span", { class: "vname" }, v.name, " · ", v.price === null ? rp(m.price) : rp(v.price)),
             toggle(v.is_active, "Varian " + v.name + " tersedia", (on) =>
               run(() => api(`/api/variants/${v.id}/active`, { method: "PATCH", body: { is_active: on } }),
                 on ? `${m.name} ${v.name} tersedia lagi` : `${m.name} ${v.name} ditandai habis`)),
-            h("button", { type: "button", class: "btn-light btn-small", onclick: () => editVariant(m, v) }, "Ubah"),
-            h("button", { type: "button", class: "btn-danger btn-small", onclick: () => deleteVariant(m, v) }, "Hapus"),
+            iconBtn("edit", "Ubah varian " + v.name, () => editVariant(m, v)),
+            iconBtn("trash", "Hapus varian " + v.name, () => deleteVariant(m, v), { danger: true }),
           )))
       : null;
 
     return h("div", { class: "menu-row" + (m.is_active ? "" : " inactive") },
-      h("div", {},
+      h("button", { type: "button", class: "photo-btn", "aria-label": "Foto " + m.name, title: "Ganti foto", onclick: () => photoDialog(m, cat) },
+        thumb(m, cat.icon, "thumb thumb-md"), h("span", { class: "cam" }, icon("camera"))),
+      h("div", { class: "menu-main" },
         h("div", { class: "menu-name" }, m.name),
-        h("div", { class: "num" }, rp(m.price)),
-        variants,
+        h("div", { class: "menu-price num" }, rp(m.price)),
       ),
       h("div", { class: "row-actions" },
         toggle(m.is_active, m.name + " tersedia", (on) =>
           run(() => api(`/api/menu/${m.id}/active`, { method: "PATCH", body: { is_active: on } }),
             on ? `${m.name} tersedia lagi` : `${m.name} ditandai habis`)),
         moveButtons(index, cat.menus.length, (d) => moveMenu(cat, index, d), m.name),
-        h("button", { type: "button", class: "btn-light btn-small", onclick: () => addVariant(m) }, "+ Varian"),
-        h("button", { type: "button", class: "btn-light btn-small", onclick: () => editMenu(m) }, "Ubah"),
-        h("button", { type: "button", class: "btn-danger btn-small", onclick: () => deleteMenu(m) }, "Hapus"),
+        h("button", { type: "button", class: "btn-light btn-small", onclick: () => addVariant(m) }, icon("plus"), "Varian"),
+        iconBtn("edit", "Ubah " + m.name, () => editMenu(m)),
+        iconBtn("trash", "Hapus " + m.name, () => deleteMenu(m), { danger: true }),
       ),
+      variants,
     );
+  }
+
+  /* ---------------- foto menu (opsional) ---------------- */
+
+  // shrink memperkecil foto di browser (sisi terpanjang 640 px) agar unggah cepat & hemat database.
+  async function shrink(file) {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 640 / Math.max(bmp.width, bmp.height));
+    const canvas = h("canvas", { width: Math.round(bmp.width * scale), height: Math.round(bmp.height * scale) });
+    canvas.getContext("2d").drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    const toBlob = (type) => new Promise((res) => canvas.toBlob(res, type, 0.82));
+    let blob = await toBlob("image/webp");
+    if (!blob || blob.type !== "image/webp") blob = await toBlob("image/jpeg");
+    return { blob, preview: canvas.toDataURL("image/jpeg", 0.7) };
+  }
+
+  function photoDialog(m, cat) {
+    const preview = h("div", { class: "photo-preview" }, thumb(m, cat.icon));
+    const err = h("p", { class: "error-text", role: "alert" });
+    const picker = h("input", { type: "file", accept: "image/*", class: "hidden" });
+    const pickBtn = h("button", { type: "button", onclick: () => picker.click() }, icon("camera"), m.image_url ? "Ganti foto" : "Pilih foto");
+    const delBtn = m.image_url
+      ? h("button", { type: "button", class: "btn-danger", onclick: removePhoto }, icon("trash"), "Hapus foto")
+      : null;
+
+    const dlg = h("dialog", {},
+      h("h2", {}, "Foto " + m.name),
+      preview,
+      h("p", { class: "muted small" }, "Foto tidak wajib. Tanpa foto, menu memakai gambar bawaan kategori. Foto otomatis diperkecil sebelum diunggah."),
+      err, picker,
+      h("div", { class: "dialog-actions" },
+        h("button", { type: "button", class: "btn-ghost", onclick: () => close() }, "Tutup"),
+        delBtn, pickBtn),
+    );
+
+    picker.addEventListener("change", async () => {
+      const file = picker.files[0];
+      if (!file) return;
+      err.textContent = "";
+      pickBtn.disabled = true;
+      pickBtn.lastChild.textContent = "Mengunggah…";
+      try {
+        const { blob, preview: url } = await shrink(file);
+        preview.replaceChildren(h("span", { class: "thumb has-photo" }, h("img", { src: url, alt: "" })));
+        const fd = new FormData();
+        fd.append("image", blob, "menu.jpg");
+        await App.upload(`/api/menu/${m.id}/image`, fd);
+        toast("Foto " + m.name + " disimpan", "ok");
+        close();
+        load();
+      } catch (e) {
+        err.textContent = e.message || "Foto tidak bisa dibaca. Coba foto lain.";
+        pickBtn.disabled = false;
+        pickBtn.lastChild.textContent = "Pilih foto";
+      }
+    });
+
+    async function removePhoto() {
+      try {
+        await api(`/api/menu/${m.id}/image`, { method: "DELETE" });
+        toast("Foto dihapus", "ok");
+        close();
+        load();
+      } catch (e) {
+        err.textContent = e.message;
+      }
+    }
+
+    function close() { dlg.close(); dlg.remove(); }
+    dlg.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+    document.body.append(dlg);
+    dlg.showModal();
   }
 
   /* ---------------- urutan ---------------- */
@@ -136,19 +216,25 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#addCategory").addEventListener("click", async () => {
     const res = await form({
       title: "Tambah Kategori",
-      fields: [{ name: "name", label: "Nama kategori", placeholder: "Contoh: Minuman" }],
-      onSubmit: (v) => api("/api/categories", { method: "POST", body: { name: v.name } }),
+      fields: [
+        { name: "name", label: "Nama kategori", placeholder: "Contoh: Minuman" },
+        { name: "icon", label: "Gambar bawaan (untuk menu tanpa foto)", type: "select", value: "", options: [{ value: "", label: "Tebak dari nama kategori" }, ...ICON_OPTIONS] },
+      ],
+      onSubmit: (v) => api("/api/categories", { method: "POST", body: { name: v.name, icon: v.icon } }),
     });
     if (res) { toast("Kategori ditambahkan", "ok"); load(); }
   });
 
   async function editCategory(cat) {
     const res = await form({
-      title: "Ubah Nama Kategori",
-      fields: [{ name: "name", label: "Nama kategori", value: cat.name }],
-      onSubmit: (v) => api(`/api/categories/${cat.id}`, { method: "PATCH", body: { name: v.name } }),
+      title: "Ubah Kategori",
+      fields: [
+        { name: "name", label: "Nama kategori", value: cat.name },
+        { name: "icon", label: "Gambar bawaan (untuk menu tanpa foto)", type: "select", value: cat.icon, options: ICON_OPTIONS },
+      ],
+      onSubmit: (v) => api(`/api/categories/${cat.id}`, { method: "PATCH", body: { name: v.name, icon: v.icon } }),
     });
-    if (res) { toast("Nama kategori disimpan", "ok"); load(); }
+    if (res) { toast("Kategori disimpan", "ok"); load(); }
   }
 
   async function deleteCategory(cat) {

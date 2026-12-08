@@ -5,23 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pengeluaran · Kedai Mang Robin</title>
 <link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/icons.js" defer></script>
 <script src="/assets/app.js" defer></script>
 <script src="/assets/pengeluaran.js" defer></script>
 </head>
-<body>
-<header class="topbar">
-  <span class="brand">Kedai Mang Robin</span>
-  <nav data-nav></nav>
-  <span class="spacer"></span>
-  <span class="who" data-user-name></span>
-  <button type="button" data-logout>Keluar</button>
-</header>
-
+<body data-role="kasir">
 <main>
   <div class="page-title">
     <h1>Pengeluaran</h1>
     <span class="spacer"></span>
-    <button type="button" id="addBtn">+ Catat Pengeluaran</button>
+    <button type="button" id="addBtn"><i data-icon="plus"></i>Catat Pengeluaran</button>
   </div>
 
   <div class="toolbar">

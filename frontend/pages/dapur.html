@@ -5,25 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Antrean Dapur · Kedai Mang Robin</title>
 <link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/icons.js" defer></script>
 <script src="/assets/app.js" defer></script>
 <script src="/assets/orders.js" defer></script>
 <script src="/assets/dapur.js" defer></script>
 </head>
-<body>
-<header class="topbar">
-  <span class="brand">Kedai Mang Robin</span>
-  <nav id="kasirNav" class="hidden" data-nav></nav>
-  <span class="spacer"></span>
-  <span class="who" data-user-name></span>
-  <button type="button" data-logout>Keluar</button>
-</header>
-
-<main>
+<body data-role="auto">
+<main class="kitchen">
   <div class="page-title">
     <h1>Antrean Dapur</h1>
-    <span class="muted" id="queueInfo"></span>
+    <span class="count-pill" id="queueInfo"></span>
     <span class="spacer"></span>
-    <button type="button" class="btn-light hidden" id="soundBtn">🔔 Nyalakan bunyi</button>
+    <button type="button" class="btn-light hidden" id="soundBtn"><i data-icon="bell"></i>Nyalakan bunyi</button>
   </div>
   <p class="muted hidden" id="readOnlyNote">Tampilan ini hanya untuk memantau. Status pesanan diubah oleh Koki di tablet dapur.</p>
   <div class="order-grid" id="queue"><p class="empty-state">Memuat antrean…</p></div>

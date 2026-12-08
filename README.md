@@ -44,6 +44,8 @@ Ada dua peran: **kasir** dan **koki**. Masing-masing login dengan username dan l
 | `/dapur` | Koki (kasir hanya melihat) | Antrean FIFO dengan label GRAB, bunyi + sorotan pesanan baru, tombol **Mulai Masak** / **Selesai**, **Batalkan langkah** (60 detik), Selesai Hari Ini |
 | `/struk/:id` | Kasir | Struk 58 mm siap cetak |
 
+Di laptop navigasi ada di sidebar kiri; di HP dan tablet tegak pindah ke bottom bar.
+
 Halaman dapur memeriksa pesanan baru setiap 2 detik dan halaman kasir setiap 3 detik, tanpa perlu reload. Polling dipakai karena Vercel tidak mendukung WebSocket.
 
 Status pesanan mengikuti alur yang dijaga server:
@@ -79,6 +81,8 @@ Pemasukan dihitung langsung dari pesanan yang tidak dibatalkan; pengeluaran dica
 **Migrasi + seed aman untuk serverless.** Dijalankan saat start dalam satu transaksi dengan advisory lock PostgreSQL, sehingga beberapa instance yang start bersamaan tidak bentrok.
 
 **Nomor antrean aman dari tabrakan.** Nomor dibagikan di bawah advisory lock per transaksi dan dijaga indeks unik `(order_date, queue_number)`. Kode Pesanan Grab dijaga indeks unik di database (tidak membedakan huruf besar/kecil), bukan hanya dicek di aplikasi.
+
+**Foto menu disimpan di database.** Vercel tidak punya penyimpanan file permanen, jadi foto diperkecil dulu di browser (± 640 px) lalu disimpan sebagai `BYTEA`. URL foto memuat versi (`?v=`), sehingga browser boleh menyimpannya lama tanpa salah tampil. Menu tanpa foto memakai gambar bawaan kategori (ayam goreng, botol, atau kentang goreng).
 
 **Semua aset ikut di dalam binary** (`go:embed`): halaman, CSS/JS, dan file migrasi. Satu binary sudah cukup untuk dijalankan, baik lokal maupun di Vercel.
 
@@ -220,6 +224,7 @@ Ringkasan endpoint (semua di bawah `/api`):
 | `PATCH` | `/menu/{id}/active` | Kasir |
 | `PUT` | `/menu/order` | Kasir |
 | `POST` | `/menu/{id}/variants` | Kasir |
+| `GET` · `PUT` · `DELETE` | `/menu/{id}/image` (foto opsional, multipart `image`, maks. 1 MB) | Kasir |
 | `PATCH` · `DELETE` | `/variants/{id}` · `PATCH /variants/{id}/active` | Kasir |
 | `POST` · `PATCH` · `DELETE` | `/categories` · `/categories/{id}` · `PUT /categories/order` | Kasir |
 | `GET` | `/reports/daily`, `/reports/monthly` | Kasir |

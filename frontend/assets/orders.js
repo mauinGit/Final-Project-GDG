@@ -13,6 +13,9 @@ const Orders = (() => {
 
   const SOURCE_LABEL = { dine_in: "Di Tempat", grab: "Grab" };
 
+  // tglPendek: "7 Des" — penanda pesanan dari hari sebelumnya yang belum selesai.
+  const tglPendek = (d) => new Date(d + "T12:00:00+07:00").toLocaleDateString("id-ID", { day: "numeric", month: "short", timeZone: "Asia/Jakarta" });
+
   function sourceBadge(o) {
     return o.source === "grab"
       ? h("span", { class: "badge badge-grab" }, "GRAB")
@@ -30,6 +33,9 @@ const Orders = (() => {
       ),
       h("div", { class: "meta" },
         h("span", { class: "time" }, "Masuk " + jam(o.confirmed_at || o.created_at)),
+        o.order_date && o.order_date !== App.today()
+          ? h("span", { class: "badge badge-pending" }, "Pesanan " + tglPendek(o.order_date))
+          : null,
         o.grab_order_id ? h("span", { class: "grab-code" }, o.grab_order_id) : null,
       ),
       o.customer_name ? h("div", { class: "cust" }, o.customer_name) : null,

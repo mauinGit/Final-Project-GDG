@@ -15,7 +15,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
   const isKoki = role === "koki";
   if (!isKoki) {
-    $("#kasirNav").classList.remove("hidden");
     $("#readOnlyNote").classList.remove("hidden");
   }
 
@@ -82,7 +81,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const withinUndo = (iso) => iso && Date.now() - new Date(iso).getTime() < UNDO_MS;
 
   function undoButton(o) {
-    const b = h("button", { type: "button", class: "btn-light btn-small" }, "↶ Batalkan langkah");
+    const b = h("button", { type: "button", class: "btn-light btn-small" }, App.icon("undo"), "Batalkan langkah");
     b.addEventListener("click", () => act(b, `/api/orders/${o.id}/undo`));
     return b;
   }
@@ -139,7 +138,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (key === lastKey) return;
       lastKey = key;
 
-      $("#queueInfo").textContent = orders.length ? orders.length + " pesanan" : "";
+      $("#queueInfo").textContent = orders.length + " pesanan";
+      $("#queueInfo").classList.toggle("hidden", !orders.length);
       if (!orders.length) {
         queueBox.replaceChildren(h("p", { class: "empty-state" }, "Belum ada pesanan. Pesanan baru akan muncul otomatis."));
       } else {

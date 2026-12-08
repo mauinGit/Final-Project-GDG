@@ -96,13 +96,14 @@ func NewRouter(pool *pgxpool.Pool, cfg *config.Config, log *slog.Logger) (*gin.E
 
 	secure := cfg.SecureCookies()
 	return routes.SetupRouter(routes.Deps{
-		Auth:    controllers.NewAuthController(authService, secure),
-		Order:   controllers.NewOrderController(orderService),
-		Health:  controllers.NewHealthController(pool),
-		Menu:    controllers.NewMenuController(menuService),
-		Report:  controllers.NewReportController(reportService),
-		Expense: controllers.NewExpenseController(expenseService),
-		Pages:   controllers.NewPageController(pages, authService, cfg.JWTSecret, secure),
+		Auth:      controllers.NewAuthController(authService, secure),
+		Order:     controllers.NewOrderController(orderService),
+		Health:    controllers.NewHealthController(pool),
+		Menu:      controllers.NewMenuController(menuService),
+		MenuImage: controllers.NewMenuImageController(service.NewMenuImageService(menuRepo)),
+		Report:    controllers.NewReportController(reportService),
+		Expense:   controllers.NewExpenseController(expenseService),
+		Pages:     controllers.NewPageController(pages, authService, cfg.JWTSecret, secure),
 
 		AuthService:    authService,
 		Assets:         assets,

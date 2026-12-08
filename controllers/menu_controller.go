@@ -21,6 +21,7 @@ func NewMenuController(svc *service.MenuService) *MenuController {
 
 type categoryRequest struct {
 	Name string `json:"name"`
+	Icon string `json:"icon" example:"makanan"` // makanan | minuman | snack; kosong = ditebak dari nama
 }
 
 type menuRequest struct {
@@ -79,7 +80,7 @@ func (ctrl *MenuController) CreateCategory(c *gin.Context) {
 		badInput(c)
 		return
 	}
-	cat := &models.Category{Name: req.Name}
+	cat := &models.Category{Name: req.Name, Icon: req.Icon}
 	if err := ctrl.svc.CreateCategory(c.Request.Context(), cat); err != nil {
 		writeMenuError(c, err)
 		return
@@ -104,7 +105,7 @@ func (ctrl *MenuController) UpdateCategory(c *gin.Context) {
 		badInput(c)
 		return
 	}
-	cat := &models.Category{ID: id, Name: req.Name}
+	cat := &models.Category{ID: id, Name: req.Name, Icon: req.Icon}
 	if err := ctrl.svc.UpdateCategory(c.Request.Context(), cat); err != nil {
 		writeMenuError(c, err)
 		return
@@ -400,6 +401,7 @@ func writeMenuError(c *gin.Context, err error) {
 		errors.Is(err, service.ErrVariantNameTaken):
 		c.JSON(http.StatusConflict, gin.H{"error": err.Error()})
 	case errors.Is(err, service.ErrCategoryNameRequired),
+		errors.Is(err, service.ErrCategoryIcon),
 		errors.Is(err, service.ErrCategoryNameTooLong),
 		errors.Is(err, service.ErrMenuNameRequired),
 		errors.Is(err, service.ErrMenuNameTooLong),

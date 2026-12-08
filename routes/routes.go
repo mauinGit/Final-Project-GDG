@@ -19,13 +19,14 @@ import (
 )
 
 type Deps struct {
-	Auth    *controllers.AuthController
-	Order   *controllers.OrderController
-	Health  *controllers.HealthController
-	Menu    *controllers.MenuController
-	Report  *controllers.ReportController
-	Expense *controllers.ExpenseController
-	Pages   *controllers.PageController
+	Auth      *controllers.AuthController
+	Order     *controllers.OrderController
+	Health    *controllers.HealthController
+	Menu      *controllers.MenuController
+	MenuImage *controllers.MenuImageController
+	Report    *controllers.ReportController
+	Expense   *controllers.ExpenseController
+	Pages     *controllers.PageController
 
 	AuthService    *service.AuthService
 	Assets         fs.FS // isi folder frontend/assets
@@ -115,6 +116,9 @@ func SetupRouter(d Deps) *gin.Engine {
 			k.DELETE("/menu/:id", d.Menu.DeleteMenu)
 			k.PATCH("/menu/:id/active", d.Menu.SetMenuActive)
 			k.POST("/menu/:id/variants", d.Menu.CreateVariant)
+			k.GET("/menu/:id/image", d.MenuImage.Get)
+			k.PUT("/menu/:id/image", d.MenuImage.Upload)
+			k.DELETE("/menu/:id/image", d.MenuImage.Delete)
 
 			k.PATCH("/variants/:id", d.Menu.UpdateVariant)
 			k.DELETE("/variants/:id", d.Menu.DeleteVariant)

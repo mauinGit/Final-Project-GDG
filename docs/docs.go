@@ -652,6 +652,111 @@ const docTemplate = `{
                 }
             }
         },
+        "/menu/{id}/image": {
+            "get": {
+                "produces": [
+                    "image/jpeg",
+                    "image/png",
+                    "image/webp"
+                ],
+                "tags": [
+                    "menu"
+                ],
+                "summary": "Foto menu",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID menu",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "description": "Multipart field \"image\": JPG, PNG, atau WebP, maksimal 1 MB.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "tags": [
+                    "menu"
+                ],
+                "summary": "Pasang atau ganti foto menu",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID menu",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "file",
+                        "description": "Foto menu",
+                        "name": "image",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "menu"
+                ],
+                "summary": "Hapus foto menu (kembali memakai ikon kategori)",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID menu",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    }
+                }
+            }
+        },
         "/menu/{id}/variants": {
             "post": {
                 "tags": [
@@ -1445,6 +1550,11 @@ const docTemplate = `{
         "controllers.categoryRequest": {
             "type": "object",
             "properties": {
+                "icon": {
+                    "description": "makanan | minuman | snack; kosong = ditebak dari nama",
+                    "type": "string",
+                    "example": "makanan"
+                },
                 "name": {
                     "type": "string"
                 }
@@ -1647,6 +1757,9 @@ const docTemplate = `{
         "models.Category": {
             "type": "object",
             "properties": {
+                "icon": {
+                    "type": "string"
+                },
                 "id": {
                     "type": "integer"
                 },
@@ -1853,6 +1966,10 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "integer"
+                },
+                "image_url": {
+                    "description": "nil bila belum ada foto",
+                    "type": "string"
                 },
                 "is_active": {
                     "type": "boolean"

@@ -2,6 +2,24 @@
 
 Catatan perubahan per sprint, sesuai PRD bagian 0.7.
 
+## Redesain Tampilan
+
+Tanggal: 8 Desember 2026. Permintaan pemilik setelah uji coba: tampilan lebih ramah dan tidak didominasi tombol kotak.
+
+### Berubah
+
+- **Tata letak:** sidebar di laptop/tablet mendatar, bottom bar di HP/tablet tegak (≤ 900 px) dengan menu "Lainnya" berbentuk lembar dari bawah. Akun koki hanya melihat Antrean Dapur.
+- **Tema biru** menggantikan hijau. Kartu lembut berbayang, tombol tonal/pill, segmented control untuk Di Tempat/Grab dan Harian/Bulanan, tombol ikon untuk aksi kecil (ubah, hapus, naik/turun).
+- **Logo & ikon SVG** buatan sendiri (`frontend/assets/icons.js`), tanpa emoji dan tanpa pustaka luar.
+- **Halaman kasir:** kotak cari menu, chip kategori bergambar, kartu menu bergambar dengan tombol tambah, keranjang dengan gambar kecil dan stepper jumlah, tombol "Lihat pesanan" melayang di HP.
+- Pesanan aktif dari hari sebelumnya diberi label tanggal (mis. "Pesanan 7 Des") agar tidak tertukar dengan nomor hari ini.
+
+### Ditambahkan
+
+- **Foto menu opsional:** ketuk gambar menu di Kelola Menu untuk memilih foto. Foto diperkecil di browser (sisi terpanjang 640 px, WebP/JPEG) lalu disimpan di database (`menu_images`), karena Vercel tidak punya penyimpanan file permanen. Maks. 1 MB, hanya JPG/PNG/WebP (dicek dari isi berkas). API: `GET/PUT/DELETE /api/menu/:id/image`.
+- **Gambar bawaan per kategori** bila menu tidak punya foto: Makanan → ayam goreng, Minuman → botol, Snack → kentang goreng. Kolom `categories.icon`; kategori baru ditebak dari namanya dan bisa diubah di Kelola Menu.
+- Migrasi `010_menu_images.sql`. Feature test foto (unggah, tolak bukan gambar / > 1 MB / koki, hapus) dan ikon kategori.
+
 ## Sprint 4 — Pemasukan, Pengeluaran, Laporan Keuangan
 
 Tanggal: 7 Desember 2026. Cakupan PRD bagian 8: FR-50–FR-56.

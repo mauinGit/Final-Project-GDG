@@ -5,19 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Pesanan Baru · Kedai Mang Robin</title>
 <link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/icons.js" defer></script>
 <script src="/assets/app.js" defer></script>
 <script src="/assets/orders.js" defer></script>
 <script src="/assets/kasir.js" defer></script>
 </head>
-<body>
-<header class="topbar">
-  <span class="brand">Kedai Mang Robin</span>
-  <nav data-nav></nav>
-  <span class="spacer"></span>
-  <span class="who" data-user-name></span>
-  <button type="button" data-logout>Keluar</button>
-</header>
-
+<body data-role="kasir">
 <main>
   <section class="panel stats-panel" aria-label="Ringkasan hari ini">
     <div class="stats" id="stats"></div>
@@ -26,11 +19,20 @@
   <div class="order-layout">
     <section>
       <div class="page-title"><h1 id="pageTitle">Pesanan Baru</h1></div>
+      <div class="menu-tools">
+        <label class="input-icon" for="menuSearch"><i data-icon="search"></i>
+          <input id="menuSearch" type="search" placeholder="Cari menu…" autocomplete="off" aria-label="Cari menu">
+        </label>
+      </div>
       <div class="cat-tabs" id="catTabs" role="group" aria-label="Kategori menu"></div>
       <div class="menu-grid" id="menuGrid"><p class="empty-state">Memuat menu…</p></div>
     </section>
 
-    <aside class="panel cart" aria-label="Ringkasan pesanan">
+    <aside class="panel cart" id="cart" aria-label="Ringkasan pesanan">
+      <div class="cart-head">
+        <h2>Pesanan</h2>
+        <span class="count-pill" id="cartCount">0</span>
+      </div>
       <div class="mode-switch" id="modeSwitch" role="group" aria-label="Jenis pesanan">
         <button type="button" data-mode="dine_in" aria-pressed="true">Di Tempat</button>
         <button type="button" data-mode="grab" aria-pressed="false">Pesanan Grab</button>
@@ -38,7 +40,7 @@
 
       <div class="edit-banner hidden" id="editBanner">
         <span id="editLabel"></span>
-        <button type="button" class="btn-light btn-small" id="cancelEdit">Batal ubah</button>
+        <button type="button" class="btn-small" id="cancelEdit">Batal ubah</button>
       </div>
 
       <div id="cartLines"></div>
@@ -78,12 +80,17 @@
 
       <p class="error-text" id="cartError" role="alert"></p>
       <button type="button" class="btn-big" id="confirmBtn" disabled>Konfirmasi Pesanan</button>
-      <button type="button" class="btn-light" id="clearBtn">Kosongkan</button>
+      <button type="button" class="btn-light" id="clearBtn"><i data-icon="trash"></i>Kosongkan</button>
     </aside>
   </div>
 
+  <button type="button" class="cart-fab" id="cartFab">
+    <span class="fab-left"><i data-icon="bag"></i><span>Lihat pesanan</span><span class="count-pill" id="fabCount">0</span></span>
+    <span class="num" id="fabTotal">Rp0</span>
+  </button>
+
   <section class="panel">
-    <h2>Pesanan Aktif</h2>
+    <h2>Pesanan Aktif <span class="muted small">(belum selesai)</span></h2>
     <div class="order-grid" id="activeOrders"><p class="muted">Memuat…</p></div>
   </section>
 

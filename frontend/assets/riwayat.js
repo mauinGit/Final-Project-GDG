@@ -29,9 +29,9 @@ document.addEventListener("DOMContentLoaded", () => {
         box.replaceChildren(h("p", { class: "empty-state" }, "Tidak ada pesanan yang cocok."));
       } else {
         box.replaceChildren(...orders.map((o) => {
-          const actions = [h("button", { type: "button", class: "btn-light btn-small", onclick: () => Orders.printReceipt(o) }, "Cetak Ulang Struk")];
+          const actions = [h("button", { type: "button", class: "btn-light btn-small", onclick: () => Orders.printReceipt(o) }, App.icon("printer"), "Cetak Ulang Struk")];
           if (o.status === "pending") {
-            actions.push(h("button", { type: "button", class: "btn-danger btn-small", onclick: () => cancel(o) }, "Batalkan"));
+            actions.push(h("button", { type: "button", class: "btn-danger btn-small", onclick: () => cancel(o) }, App.icon("close"), "Batalkan"));
           }
           return Orders.card(o, actions, h("div", { class: "total-line" },
             h("span", { class: "num" }, "Total " + rp(o.total)),
