@@ -26,6 +26,11 @@ func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	ctx := context.Background()
 
+	// Samakan zona waktu proses test dengan aplikasi (WIB), agar "hari ini" di Go dan di database sama.
+	if err := config.UseLocalTimezone(); err != nil {
+		t.Fatal(err)
+	}
+
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
 		dsn = startContainer(t)

@@ -86,20 +86,24 @@ func NewRouter(pool *pgxpool.Pool, cfg *config.Config, log *slog.Logger) (*gin.E
 	menuRepo := repository.NewMenuRepository(pool)
 	reportRepo := repository.NewReportRepository(pool)
 	refreshRepo := repository.NewRefreshTokenRepository(pool)
+	expenseRepo := repository.NewExpenseRepository(pool)
 
 	authService := service.NewAuthService(userRepo, refreshRepo, cfg.JWTSecret)
 	orderService := service.NewOrderService(orderRepo)
 	menuService := service.NewMenuService(menuRepo)
-	reportService := service.NewReportService(reportRepo)
+	reportService := service.NewReportService(reportRepo, orderRepo, expenseRepo)
+	expenseService := service.NewExpenseService(expenseRepo)
 
 	secure := cfg.SecureCookies()
 	return routes.SetupRouter(routes.Deps{
-		Auth:   controllers.NewAuthController(authService, secure),
-		Order:  controllers.NewOrderController(orderService),
-		Health: controllers.NewHealthController(pool),
-		Menu:   controllers.NewMenuController(menuService),
-		Report: controllers.NewReportController(reportService),
-		Pages:  controllers.NewPageController(pages, authService, cfg.JWTSecret, secure),
+		Auth:      controllers.NewAuthController(authService, secure),
+		Order:     controllers.NewOrderController(orderService),
+		Health:    controllers.NewHealthController(pool),
+		Menu:      controllers.NewMenuController(menuService),
+		MenuImage: controllers.NewMenuImageController(service.NewMenuImageService(menuRepo)),
+		Report:    controllers.NewReportController(reportService),
+		Expense:   controllers.NewExpenseController(expenseService),
+		Pages:     controllers.NewPageController(pages, authService, cfg.JWTSecret, secure),
 
 		AuthService:    authService,
 		Assets:         assets,

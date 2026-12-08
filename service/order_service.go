@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -12,29 +13,37 @@ import (
 )
 
 var (
-	ErrEmptyItems        = errors.New("pesanan harus memiliki minimal satu item")
-	ErrEmptyCustomer     = errors.New("nama pelanggan wajib diisi")
+	ErrEmptyItems        = errors.New("pesanan masih kosong, pilih minimal satu menu")
 	ErrInvalidQuantity   = errors.New("jumlah item harus lebih dari nol")
 	ErrInvalidStatus     = errors.New("status tidak dikenal")
 	ErrIllegalTransition = errors.New("perubahan status tidak diperbolehkan")
-	ErrNotEditable       = errors.New("pesanan hanya bisa diubah saat masih pending")
+	ErrNotEditable       = errors.New("pesanan sudah mulai dimasak, tidak bisa diubah atau dibatalkan")
 	ErrInvalidDateFilter = errors.New("format tanggal harus YYYY-MM-DD")
 	ErrMenuNotExist      = errors.New("menu yang dipesan tidak ditemukan")
-	ErrInvalidPayment    = errors.New("metode pembayaran harus 'cash' atau 'non_cash'")
-	ErrDiscountNegative  = errors.New("diskon tidak boleh negatif")
-	ErrDiscountTooLarge  = errors.New("diskon tidak boleh melebihi subtotal")
-	ErrInsufficientPaid  = errors.New("uang yang diterima kurang dari total tagihan")
+	ErrInsufficientPaid  = errors.New("uang diterima kurang dari total")
 	ErrMenuInactive      = errors.New("menu sedang tidak tersedia")
 	ErrVariantRequired   = errors.New("pilih varian untuk menu ini")
 	ErrVariantNotExist   = errors.New("varian yang dipilih tidak tersedia")
+	ErrInvalidSource     = errors.New("sumber pesanan tidak dikenal")
+	ErrGrabCodeRequired  = errors.New("kode pesanan Grab wajib diisi")
+	ErrGrabCodeInvalid   = errors.New("kode pesanan Grab hanya boleh berisi huruf, angka, dan tanda strip (-)")
+	ErrInvalidTotal      = errors.New("total pesanan Grab tidak valid")
+	ErrCancelReason      = errors.New("tulis alasan pembatalan")
+	ErrCancelReasonLong  = errors.New("alasan pembatalan maksimal 200 karakter")
+	ErrCustomerTooLong   = errors.New("nama pelanggan maksimal 100 karakter")
 )
+
+const maxOrderTotal = 100_000_000
+
+var grabCodePattern = regexp.MustCompile(`^[A-Z0-9][A-Z0-9-]{1,49}$`)
 
 type OrderStore interface {
 	Create(ctx context.Context, order *models.Order) (*models.Order, error)
+	Update(ctx context.Context, order *models.Order) (*models.Order, error)
 	FindAll(ctx context.Context, f repository.OrderFilter) ([]models.Order, int, error)
 	FindByID(ctx context.Context, id int64) (*models.Order, error)
-	UpdateStatus(ctx context.Context, id int64, status string) (*models.Order, error)
-	CountOrdersToday(ctx context.Context) (int, error)
+	Transition(ctx context.Context, id int64, from, to, reason string) (*models.Order, error)
+	Undo(ctx context.Context, id int64, window time.Duration) (*models.Order, error)
 	FindMenuPrices(ctx context.Context, ids []int64) (map[int64]models.MenuItem, error)
 }
 
@@ -46,58 +55,141 @@ func NewOrderService(repo OrderStore) *OrderService {
 	return &OrderService{repo: repo}
 }
 
-// CreateOrderInput menampung semua yang dikirim kasir saat membuat pesanan.
-type CreateOrderInput struct {
-	CustomerName  string
-	Items         []models.OrderItem
-	Discount      int
-	PaymentMethod string
-	AmountPaid    int
+// OrderInput menampung isian kasir saat membuat atau mengubah pesanan.
+type OrderInput struct {
+	Source       string // dine_in (default) atau grab
+	GrabOrderID  string
+	CustomerName string
+	Items        []models.OrderItem
+	// AmountPaid adalah uang tunai yang diterima. Diabaikan untuk pesanan Grab.
+	AmountPaid int
+	// GrabTotal mengganti total pesanan Grab bila nilainya di aplikasi Grab berbeda (FR-44).
+	GrabTotal *int
+	CashierID int64
 }
 
-func (s *OrderService) CreateOrder(ctx context.Context, in CreateOrderInput) (*models.Order, error) {
+// NormalizeGrabCode merapikan kode Grab: tanpa spasi di tepi, huruf besar.
+func NormalizeGrabCode(code string) string {
+	return strings.ToUpper(strings.TrimSpace(code))
+}
+
+func (s *OrderService) CreateOrder(ctx context.Context, in OrderInput) (*models.Order, error) {
+	if in.Source == "" {
+		in.Source = models.SourceDineIn
+	}
+	order, err := s.build(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	order.Status = models.StatusPending
+	if in.CashierID > 0 {
+		id := in.CashierID
+		order.CashierID = &id
+	}
+	return s.repo.Create(ctx, order)
+}
+
+// UpdateOrder mengubah pesanan yang masih Menunggu (FR-20). Sumber pesanan tidak bisa diganti.
+func (s *OrderService) UpdateOrder(ctx context.Context, id int64, in OrderInput) (*models.Order, error) {
+	current, err := s.repo.FindByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if current.Status != models.StatusPending {
+		return nil, ErrNotEditable
+	}
+	in.Source = current.Source
+	order, err := s.build(ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	order.ID = id
+	updated, err := s.repo.Update(ctx, order)
+	if errors.Is(err, repository.ErrOrderNotPending) {
+		return nil, ErrNotEditable
+	}
+	return updated, err
+}
+
+// build memvalidasi isian dan menghitung harga dari data menu, bukan dari input kasir.
+func (s *OrderService) build(ctx context.Context, in OrderInput) (*models.Order, error) {
 	in.CustomerName = strings.TrimSpace(in.CustomerName)
-	if in.CustomerName == "" {
-		return nil, ErrEmptyCustomer
+	if len([]rune(in.CustomerName)) > 100 {
+		return nil, ErrCustomerTooLong
 	}
 	if len(in.Items) == 0 {
 		return nil, ErrEmptyItems
 	}
-	if in.PaymentMethod != models.PaymentCash && in.PaymentMethod != models.PaymentNonCash {
-		return nil, ErrInvalidPayment
-	}
-	if in.Discount < 0 {
-		return nil, ErrDiscountNegative
+
+	order := &models.Order{Source: in.Source, CustomerName: in.CustomerName}
+	switch in.Source {
+	case models.SourceDineIn:
+		order.PaymentMethod = models.PaymentCash
+	case models.SourceGrab:
+		order.PaymentMethod = models.PaymentGrab
+		order.GrabOrderID = NormalizeGrabCode(in.GrabOrderID)
+		if order.GrabOrderID == "" {
+			return nil, ErrGrabCodeRequired
+		}
+		if !grabCodePattern.MatchString(order.GrabOrderID) {
+			return nil, ErrGrabCodeInvalid
+		}
+	default:
+		return nil, ErrInvalidSource
 	}
 
-	// Kumpulkan ID menu yang dipesan.
-	ids := make([]int64, 0, len(in.Items))
-	for _, it := range in.Items {
+	items, subtotal, err := s.priceItems(ctx, in.Items)
+	if err != nil {
+		return nil, err
+	}
+	order.Items = items
+	order.Subtotal = subtotal
+	order.Total = subtotal
+
+	if in.Source == models.SourceGrab {
+		if in.GrabTotal != nil {
+			if *in.GrabTotal < 0 || *in.GrabTotal > maxOrderTotal {
+				return nil, ErrInvalidTotal
+			}
+			order.Total = *in.GrabTotal
+		}
+		return order, nil
+	}
+
+	if in.AmountPaid < order.Total {
+		return nil, ErrInsufficientPaid
+	}
+	order.AmountPaid = in.AmountPaid
+	order.ChangeAmount = in.AmountPaid - order.Total
+	return order, nil
+}
+
+func (s *OrderService) priceItems(ctx context.Context, input []models.OrderItem) ([]models.OrderItem, int, error) {
+	ids := make([]int64, 0, len(input))
+	for _, it := range input {
 		if it.Quantity <= 0 {
-			return nil, ErrInvalidQuantity
+			return nil, 0, ErrInvalidQuantity
 		}
 		if it.MenuItemID <= 0 {
-			return nil, ErrMenuNotExist
+			return nil, 0, ErrMenuNotExist
 		}
 		ids = append(ids, it.MenuItemID)
 	}
 
-	// Ambil harga resmi dari tabel menu — bukan dari input kasir.
 	menus, err := s.repo.FindMenuPrices(ctx, ids)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 
 	subtotal := 0
-	items := make([]models.OrderItem, len(in.Items))
-	for i, it := range in.Items {
+	items := make([]models.OrderItem, len(input))
+	for i, it := range input {
 		menu, ok := menus[it.MenuItemID]
 		if !ok {
-			return nil, fmt.Errorf("%w (id: %d)", ErrMenuNotExist, it.MenuItemID)
+			return nil, 0, fmt.Errorf("%w (id: %d)", ErrMenuNotExist, it.MenuItemID)
 		}
-
 		if !menu.IsActive {
-			return nil, fmt.Errorf("%w: %s", ErrMenuInactive, menu.Name)
+			return nil, 0, fmt.Errorf("%w: %s", ErrMenuInactive, menu.Name)
 		}
 
 		price := menu.Price
@@ -118,20 +210,20 @@ func (s *OrderService) CreateOrder(ctx context.Context, in CreateOrderInput) (*m
 				}
 			}
 			if chosen == nil || !chosen.IsActive {
-				return nil, fmt.Errorf("%w (%s)", ErrVariantNotExist, menu.Name)
+				return nil, 0, fmt.Errorf("%w (%s)", ErrVariantNotExist, menu.Name)
 			}
 			price = chosen.EffectivePrice(menu.Price)
 			id := chosen.ID
 			variantID = &id
 			variantName = chosen.Name
 		} else if activeVariants > 0 {
-			return nil, fmt.Errorf("%w: %s", ErrVariantRequired, menu.Name)
+			return nil, 0, fmt.Errorf("%w: %s", ErrVariantRequired, menu.Name)
 		}
 
 		items[i] = models.OrderItem{
 			MenuItemID:   menu.ID,
-			MenuName:     menu.Name, // snapshot nama
-			VariantID:    variantID,
+			MenuName:     menu.Name,   // snapshot nama
+			VariantID:    variantID,   //
 			VariantName:  variantName, // snapshot nama varian
 			PriceAtOrder: price,       // snapshot harga
 			Quantity:     it.Quantity,
@@ -139,54 +231,25 @@ func (s *OrderService) CreateOrder(ctx context.Context, in CreateOrderInput) (*m
 		}
 		subtotal += price * it.Quantity
 	}
-
-	if in.Discount > subtotal {
-		return nil, ErrDiscountTooLarge
+	if subtotal > maxOrderTotal {
+		return nil, 0, ErrInvalidTotal
 	}
-	total := subtotal - in.Discount
-
-	amountPaid, change := 0, 0
-	if in.PaymentMethod == models.PaymentCash {
-		if in.AmountPaid < total {
-			return nil, ErrInsufficientPaid
-		}
-		amountPaid = in.AmountPaid
-		change = in.AmountPaid - total
-	}
-
-	count, err := s.repo.CountOrdersToday(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	order := &models.Order{
-		QueueNumber:   count + 1,
-		CustomerName:  in.CustomerName,
-		Status:        models.StatusPending,
-		Items:         items,
-		Subtotal:      subtotal,
-		Discount:      in.Discount,
-		Total:         total,
-		PaymentMethod: in.PaymentMethod,
-		AmountPaid:    amountPaid,
-		ChangeAmount:  change,
-	}
-
-	return s.repo.Create(ctx, order)
+	return items, subtotal, nil
 }
 
 func (s *OrderService) ListOrders(ctx context.Context, f repository.OrderFilter) (*models.OrderListResult, error) {
 	if f.Status != "" && !isValidStatus(f.Status) {
 		return nil, ErrInvalidStatus
 	}
-
+	if f.Source != "" && f.Source != models.SourceDineIn && f.Source != models.SourceGrab {
+		return nil, ErrInvalidSource
+	}
 	if f.Date != "" {
 		if _, err := time.Parse("2006-01-02", f.Date); err != nil {
 			return nil, ErrInvalidDateFilter
 		}
 	}
 
-	// Normalisasi halaman & batas.
 	if f.Page < 1 {
 		f.Page = 1
 	}
@@ -209,12 +272,7 @@ func (s *OrderService) ListOrders(ctx context.Context, f repository.OrderFilter)
 
 	return &models.OrderListResult{
 		Data: orders,
-		Meta: models.PageMeta{
-			Page:       f.Page,
-			Limit:      f.Limit,
-			TotalItems: totalItems,
-			TotalPages: totalPages,
-		},
+		Meta: models.PageMeta{Page: f.Page, Limit: f.Limit, TotalItems: totalItems, TotalPages: totalPages},
 	}, nil
 }
 
@@ -222,32 +280,40 @@ func (s *OrderService) GetOrder(ctx context.Context, id int64) (*models.Order, e
 	return s.repo.FindByID(ctx, id)
 }
 
+// UpdateStatus dipakai koki: Menunggu → Sedang Dimasak → Selesai, tanpa lompatan.
 func (s *OrderService) UpdateStatus(ctx context.Context, id int64, newStatus string) (*models.Order, error) {
 	if !isValidStatus(newStatus) {
 		return nil, ErrInvalidStatus
 	}
-
 	current, err := s.repo.FindByID(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-
 	if !isAllowedTransition(current.Status, newStatus) {
 		return nil, ErrIllegalTransition
 	}
-
-	return s.repo.UpdateStatus(ctx, id, newStatus)
+	return s.repo.Transition(ctx, id, current.Status, newStatus, "")
 }
 
-func (s *OrderService) CancelOrder(ctx context.Context, id int64) (*models.Order, error) {
-	current, err := s.repo.FindByID(ctx, id)
-	if err != nil {
-		return nil, err
+// UndoStatus membatalkan langkah terakhir koki bila masih dalam batas waktu (FR-17).
+func (s *OrderService) UndoStatus(ctx context.Context, id int64) (*models.Order, error) {
+	return s.repo.Undo(ctx, id, models.UndoWindow)
+}
+
+// CancelOrder dipakai kasir, hanya selama pesanan masih Menunggu, dengan alasan singkat (FR-21).
+func (s *OrderService) CancelOrder(ctx context.Context, id int64, reason string) (*models.Order, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" {
+		return nil, ErrCancelReason
 	}
-	if current.Status != models.StatusPending {
+	if len([]rune(reason)) > 200 {
+		return nil, ErrCancelReasonLong
+	}
+	o, err := s.repo.Transition(ctx, id, models.StatusPending, models.StatusCancelled, reason)
+	if errors.Is(err, repository.ErrStatusChanged) {
 		return nil, ErrNotEditable
 	}
-	return s.repo.UpdateStatus(ctx, id, models.StatusCancelled)
+	return o, err
 }
 
 func isValidStatus(status string) bool {

@@ -47,7 +47,9 @@ func Load() (*Config, error) {
 		DBHost:     os.Getenv("DB_HOST"),
 		DBPort:     os.Getenv("DB_PORT"),
 
-		AppPort:     os.Getenv("APP_PORT"),
+		// PORT diisi otomatis oleh Vercel (dan hosting serupa) dan wajib dipakai;
+		// APP_PORT untuk menjalankan server di komputer sendiri.
+		AppPort:     firstNonEmpty(os.Getenv("PORT"), os.Getenv("APP_PORT")),
 		AppEnv:      os.Getenv("APP_ENV"),
 		CORSOrigins: os.Getenv("CORS_ORIGINS"),
 		JWTSecret:   os.Getenv("JWT_SECRET"),

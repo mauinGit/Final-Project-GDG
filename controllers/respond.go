@@ -3,6 +3,7 @@ package controllers
 import (
 	"net/http"
 	"strconv"
+	"unicode"
 
 	"github.com/gin-gonic/gin"
 )
@@ -28,4 +29,13 @@ func paramID(c *gin.Context) (int64, bool) {
 		return 0, false
 	}
 	return id, true
+}
+
+// sentence mengubah pesan error menjadi kalimat untuk pengguna (huruf awal kapital).
+func sentence(err error) string {
+	r := []rune(err.Error())
+	if len(r) == 0 {
+		return ""
+	}
+	return string(unicode.ToUpper(r[0])) + string(r[1:])
 }

@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"FinalProjectBE/models"
 	"FinalProjectBE/utils"
 )
 
@@ -87,8 +88,8 @@ func runSeed(ctx context.Context, tx pgx.Tx, cfg SeedConfig) error {
 	for ci, cat := range sampleMenu {
 		var catID int64
 		if err := tx.QueryRow(ctx,
-			`INSERT INTO categories (name, sort_order) VALUES ($1, $2) RETURNING id`,
-			cat.name, ci+1).Scan(&catID); err != nil {
+			`INSERT INTO categories (name, icon, sort_order) VALUES ($1, $2, $3) RETURNING id`,
+			cat.name, models.GuessCategoryIcon(cat.name), ci+1).Scan(&catID); err != nil {
 			return fmt.Errorf("seed: gagal membuat kategori %s: %w", cat.name, err)
 		}
 		for mi, m := range cat.menus {

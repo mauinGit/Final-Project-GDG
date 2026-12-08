@@ -20,7 +20,8 @@ import (
 
 // @BasePath  /api
 
-// main menjalankan server lokal. Di Vercel, entrypoint-nya api/index.go.
+// main menjalankan server HTTP. Vercel juga menjalankan file ini sebagai server
+// dan mengisi PORT; api/index.go tetap ada sebagai entrypoint fungsi.
 func main() {
 	a, err := app.New(context.Background())
 	if err != nil {
