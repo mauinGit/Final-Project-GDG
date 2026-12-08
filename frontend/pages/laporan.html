@@ -3,47 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Laporan Keuangan · Kedai Mang Robin</title>
+<meta name="theme-color" content="#631411">
+<title>Laporan · Nasi Goreng Mang Robin</title>
+<link rel="icon" href="/assets/logo.webp">
 <link rel="stylesheet" href="/assets/app.css">
 <script src="/assets/icons.js" defer></script>
 <script src="/assets/app.js" defer></script>
+<script src="/assets/receipt.js" defer></script>
+<script src="/assets/orders.js" defer></script>
 <script src="/assets/laporan.js" defer></script>
 </head>
 <body data-role="kasir">
+<div class="splash" id="splash" aria-hidden="true"><img src="/assets/logo.webp" alt="" width="112" height="112"><p>Nasi Goreng Mang Robin</p><span class="splash-bar"></span></div>
 <main>
-  <div class="page-title"><h1>Laporan Keuangan</h1></div>
-
-  <div class="tabs" role="group" aria-label="Jenis laporan">
-    <button type="button" data-tab="daily" aria-pressed="true">Harian</button>
-    <button type="button" data-tab="monthly" aria-pressed="false">Bulanan</button>
+  <div class="page-head">
+    <div class="titles"><h1>Laporan</h1><p class="sub">Riwayat transaksi dan pemasukan per metode pembayaran</p></div>
   </div>
-
-  <div class="toolbar">
-    <div class="field" id="dateField">
-      <label for="date">Tanggal</label>
-      <input id="date" type="date">
-    </div>
-    <div class="field hidden" id="monthField">
-      <label for="month">Bulan</label>
-      <input id="month" type="month">
-    </div>
-    <a class="btn btn-light" id="exportBtn" href="#" download><i data-icon="download"></i>Unduh Excel (CSV)</a>
-  </div>
-
   <section class="panel">
-    <h2 id="periodTitle"></h2>
-    <div class="stats" id="stats"></div>
+    <form class="filters" id="filterForm">
+      <div class="field"><label for="from">Dari</label><input id="from" type="date"></div>
+      <div class="field"><label for="to">Sampai</label><input id="to" type="date"></div>
+      <button type="submit"><i data-icon="search"></i>Tampilkan</button>
+      <a class="btn btn-light" id="exportBtn" href="#" download><i data-icon="download"></i>Unduh Excel</a>
+    </form>
   </section>
-
-  <div class="report-grid">
-    <section class="panel" id="incomePanel"></section>
-    <section class="panel" id="expensePanel"></section>
-    <section class="panel" id="topPanel"></section>
-  </div>
-
-  <section class="panel hidden" id="daysPanel">
-    <h2>Rincian per Hari</h2>
-    <div class="table-wrap" id="daysTable"></div>
+  <div class="stats mt-1" id="stats"></div>
+  <div class="stats pay-stats" id="payStats"></div>
+  <section class="panel mt-1">
+    <div class="panel-head">
+      <h2><i data-icon="receipt"></i>Transaksi <span class="muted num" id="txCount"></span></h2>
+      <span class="spacer"></span>
+      <label class="input-icon search-sm"><i data-icon="search"></i><input id="q" type="search" placeholder="Cari no, meja, nama, kode Grab" aria-label="Cari transaksi"></label>
+    </div>
+    <div class="chip-row" id="statusChips" role="group" aria-label="Saring status"></div>
+    <div class="table-wrap" id="txTable"><p class="empty-state">Memuat…</p></div>
+    <div class="load-more"><button type="button" class="btn-light hidden" id="moreBtn">Muat lebih banyak</button></div>
   </section>
 </main>
 </body>

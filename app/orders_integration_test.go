@@ -57,7 +57,7 @@ func TestPesanan_SkenarioUATKasirKeDapur(t *testing.T) {
 	lv2["note"] = "tanpa sayur"
 	// Ayam Spicy Lv2 15.000 + Kwetiau Goreng 15.000 + Es Teh Manis 4.000 = 34.000; bayar 50.000.
 	created := kasir.do("POST", "/api/orders", map[string]any{
-		"customer_name": "Meja 3", "amount_paid": 50000,
+		"customer_name": "Meja 3", "table_number": "3", "amount_paid": 50000,
 		"items": []any{lv2, item(m["Kwetiau Goreng"].id, 1), item(m["Es Teh Manis"].id, 1)},
 	}, true)
 	expect(t, created, 201, "konfirmasi pesanan")
@@ -111,13 +111,13 @@ func TestPesanan_NamaOpsionalDanNomorBerurut(t *testing.T) {
 	m := seededMenus(t, kasir)
 
 	for want := 1; want <= 3; want++ {
-		r := kasir.do("POST", "/api/orders", map[string]any{"amount_paid": 4000, "items": []any{item(m["Air Mineral"].id, 1)}}, true)
+		r := kasir.do("POST", "/api/orders", map[string]any{"table_number": "3", "amount_paid": 4000, "items": []any{item(m["Air Mineral"].id, 1)}}, true)
 		expect(t, r, 201, "pesanan tanpa nama")
 		if r.body["queue_number"].(float64) != float64(want) || r.body["customer_name"] != "" {
 			t.Errorf("nomor %d / nama kosong salah: %v", want, r.body)
 		}
 	}
-	r := kasir.do("POST", "/api/orders", map[string]any{"amount_paid": 1000, "items": []any{item(m["Air Mineral"].id, 1)}}, true)
+	r := kasir.do("POST", "/api/orders", map[string]any{"table_number": "3", "amount_paid": 1000, "items": []any{item(m["Air Mineral"].id, 1)}}, true)
 	expect(t, r, 422, "uang kurang")
 	if !strings.Contains(r.body["error"].(string), "Uang diterima kurang") {
 		t.Errorf("pesan uang kurang tidak jelas: %v", r.body["error"])
@@ -131,10 +131,10 @@ func TestPesanan_UbahDanBatalHanyaSaatMenunggu(t *testing.T) {
 	koki := loggedIn(t, srv, "koki", kokiPass)
 	m := seededMenus(t, kasir)
 
-	a := kasir.do("POST", "/api/orders", map[string]any{"amount_paid": 20000, "items": []any{item(m["Es Jeruk"].id, 1)}}, true)
+	a := kasir.do("POST", "/api/orders", map[string]any{"table_number": "3", "amount_paid": 20000, "items": []any{item(m["Es Jeruk"].id, 1)}}, true)
 	expect(t, a, 201, "pesanan A")
 	edit := kasir.do("PUT", path("/api/orders/%.0f", a.body["id"]), map[string]any{
-		"customer_name": "Budi", "amount_paid": 20000,
+		"customer_name": "Budi", "table_number": "3", "amount_paid": 20000,
 		"items": []any{item(m["Es Jeruk"].id, 2), item(m["Air Mineral"].id, 1)},
 	}, true)
 	expect(t, edit, 200, "ubah pesanan Menunggu")
@@ -159,10 +159,10 @@ func TestPesanan_UbahDanBatalHanyaSaatMenunggu(t *testing.T) {
 	}
 
 	// Pesanan yang sudah dimasak tidak bisa diubah atau dibatalkan.
-	b := kasir.do("POST", "/api/orders", map[string]any{"amount_paid": 5000, "items": []any{item(m["Es Jeruk"].id, 1)}}, true)
+	b := kasir.do("POST", "/api/orders", map[string]any{"table_number": "3", "amount_paid": 5000, "items": []any{item(m["Es Jeruk"].id, 1)}}, true)
 	expect(t, koki.do("PATCH", path("/api/orders/%.0f/status", b.body["id"]), map[string]any{"status": "cooking"}, true), 200, "mulai masak")
 	expect(t, kasir.do("PUT", path("/api/orders/%.0f", b.body["id"]), map[string]any{
-		"amount_paid": 5000, "items": []any{item(m["Es Jeruk"].id, 1)}}, true), 409, "ubah saat dimasak")
+		"table_number": "3", "amount_paid": 5000, "items": []any{item(m["Es Jeruk"].id, 1)}}, true), 409, "ubah saat dimasak")
 	expect(t, kasir.do("POST", path("/api/orders/%.0f/cancel", b.body["id"]), map[string]any{"reason": "x"}, true), 409, "batal saat dimasak")
 
 	rep := kasir.do("GET", "/api/reports/daily", nil, false).body
@@ -178,7 +178,7 @@ func TestStatus_BatalkanLangkah(t *testing.T) {
 	koki := loggedIn(t, srv, "koki", kokiPass)
 	m := seededMenus(t, kasir)
 
-	o := kasir.do("POST", "/api/orders", map[string]any{"amount_paid": 5000, "items": []any{item(m["Es Jeruk"].id, 1)}}, true)
+	o := kasir.do("POST", "/api/orders", map[string]any{"table_number": "3", "amount_paid": 5000, "items": []any{item(m["Es Jeruk"].id, 1)}}, true)
 	id := o.body["id"]
 	expect(t, koki.do("POST", path("/api/orders/%.0f/undo", id), nil, true), 409, "undo saat masih Menunggu")
 	expect(t, koki.do("PATCH", path("/api/orders/%.0f/status", id), map[string]any{"status": "cooking"}, true), 200, "mulai masak")
@@ -222,7 +222,7 @@ func TestGrab_KodeWajibUnikDanBisaDicari(t *testing.T) {
 		t.Errorf("dapur harus melihat label GRAB dan kodenya: %v", kitchen)
 	}
 
-	kasir.do("POST", "/api/orders", map[string]any{"amount_paid": 4000, "items": []any{item(m["Air Mineral"].id, 1)}}, true)
+	kasir.do("POST", "/api/orders", map[string]any{"table_number": "3", "amount_paid": 4000, "items": []any{item(m["Air Mineral"].id, 1)}}, true)
 	found := kasir.do("GET", "/api/orders?q=gf-12", nil, false).body
 	if found["meta"].(map[string]any)["total_items"].(float64) != 1 {
 		t.Errorf("cari kode Grab harus menemukan 1 pesanan: %v", found["meta"])
@@ -244,7 +244,7 @@ func TestLaporan_PengeluaranDanRekap(t *testing.T) {
 	kasir := loggedIn(t, srv, "kasir", kasirPass)
 	m := seededMenus(t, kasir)
 
-	kasir.do("POST", "/api/orders", map[string]any{"amount_paid": 50000, "items": []any{item(m["Kwetiau Goreng"].id, 2)}}, true) // 30.000
+	kasir.do("POST", "/api/orders", map[string]any{"table_number": "3", "amount_paid": 50000, "items": []any{item(m["Kwetiau Goreng"].id, 2)}}, true) // 30.000
 
 	exp := kasir.do("POST", "/api/expenses", map[string]any{"category": "bahan_baku", "description": "Beli ayam", "amount": 200000}, true)
 	expect(t, exp, 201, "catat pengeluaran")
@@ -293,4 +293,47 @@ func TestLaporan_PengeluaranDanRekap(t *testing.T) {
 			t.Errorf("%s: ekspor CSV gagal (%d %s)", p, res.StatusCode, res.Header.Get("Content-Type"))
 		}
 	}
+}
+
+// Revisi UI: makan di tempat wajib nomor meja, bawa pulang wajib nama, pembayaran QRIS dibayar pas.
+func TestPesanan_JenisDanQRIS(t *testing.T) {
+	srv := newServer(t)
+	kasir := loggedIn(t, srv, "kasir", kasirPass)
+	m := seededMenus(t, kasir)
+	teh := item(m["Es Teh Manis"].id, 1) // 4.000
+
+	expect(t, kasir.do("POST", "/api/orders", map[string]any{"amount_paid": 4000, "items": []any{teh}}, true), 422, "makan di tempat tanpa meja")
+	expect(t, kasir.do("POST", "/api/orders", map[string]any{"source": "takeaway", "amount_paid": 4000, "items": []any{teh}}, true), 422, "bawa pulang tanpa nama")
+	expect(t, kasir.do("POST", "/api/orders", map[string]any{"table_number": "1", "payment_method": "emas", "amount_paid": 4000, "items": []any{teh}}, true), 422, "metode bayar tak dikenal")
+
+	dine := kasir.do("POST", "/api/orders", map[string]any{"table_number": "a7", "amount_paid": 5000, "items": []any{teh}}, true)
+	expect(t, dine, 201, "makan di tempat")
+	if dine.body["table_number"] != "A7" || dine.body["change_amount"].(float64) != 1000 {
+		t.Errorf("meja harus huruf besar dan kembalian dihitung: %v", dine.body)
+	}
+
+	qris := kasir.do("POST", "/api/orders", map[string]any{
+		"source": "takeaway", "customer_name": "Sari", "payment_method": "qris", "items": []any{teh, teh},
+	}, true)
+	expect(t, qris, 201, "bawa pulang QRIS")
+	if qris.body["payment_method"] != "qris" || qris.body["amount_paid"].(float64) != 8000 ||
+		qris.body["change_amount"].(float64) != 0 || qris.body["table_number"] != "" {
+		t.Errorf("QRIS harus dibayar pas tanpa meja: %v", qris.body)
+	}
+
+	found := kasir.do("GET", "/api/orders?q=a7", nil, false).body
+	if found["meta"].(map[string]any)["total_items"].(float64) != 1 {
+		t.Errorf("cari nomor meja harus menemukan 1 pesanan: %v", found["meta"])
+	}
+
+	day := time.Now().Format("2006-01-02")
+	rng := kasir.do("GET", "/api/reports/range?from="+day+"&to="+day, nil, false)
+	expect(t, rng, 200, "laporan rentang")
+	total := rng.body["total"].(map[string]any)
+	if total["income_cash"].(float64) != 4000 || total["income_qris"].(float64) != 8000 || total["income"].(float64) != 12000 {
+		t.Errorf("rekap per metode bayar salah: %v", total)
+	}
+	expect(t, kasir.do("GET", "/api/reports/range?from="+day+"&to=2000-01-01", nil, false), 422, "rentang terbalik")
+	csv := kasir.do("GET", "/api/reports/range/export?from="+day+"&to="+day, nil, false)
+	expect(t, csv, 200, "unduh CSV rentang")
 }

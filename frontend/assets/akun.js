@@ -49,10 +49,10 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
       box.replaceChildren(...users.map((u) =>
-        h("div", { class: "menu-row" },
-          h("div", {}, h("div", { class: "menu-name" }, u.name), h("div", { class: "muted" }, "Username: " + u.username)),
-          h("div", { class: "row-actions" },
-            h("button", { type: "button", class: "btn-light", onclick: () => reset(u) }, "Atur Ulang Kata Sandi")),
+        h("div", { class: "list-row" },
+          h("span", { class: "avatar" }, App.icon("user")),
+          h("div", { class: "lr-main" }, h("b", {}, u.name), h("div", { class: "muted small" }, "Username: " + u.username)),
+          h("button", { type: "button", class: "btn-light btn-small", onclick: () => reset(u) }, App.icon("lock"), "Atur ulang sandi"),
         )));
     } catch (ex) {
       box.replaceChildren(h("p", { class: "error-text" }, ex.message));
@@ -75,5 +75,5 @@ document.addEventListener("DOMContentLoaded", () => {
     if (res) toast("Kata sandi " + u.name + " sudah diganti", "ok");
   }
 
-  loadKoki();
+  loadKoki().finally(() => App.ready());
 });

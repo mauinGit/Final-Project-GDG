@@ -126,7 +126,7 @@ var statusLabel = map[string]string{
 	models.StatusDone: "Selesai", models.StatusCancelled: "Dibatalkan",
 }
 
-var sourceLabel = map[string]string{models.SourceDineIn: "Di Tempat", models.SourceGrab: "Grab"}
+var sourceLabel = map[string]string{models.SourceDineIn: "Makan di Tempat", models.SourceTakeaway: "Bawa Pulang", models.SourceGrab: "Grab"}
 
 // DailyCSV berisi ringkasan, daftar pesanan, dan daftar pengeluaran satu hari.
 func (s *ReportService) DailyCSV(ctx context.Context, dateStr string) (string, []byte, error) {

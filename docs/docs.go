@@ -289,7 +289,7 @@ const docTemplate = `{
         },
         "/expenses": {
             "get": {
-                "description": "Satu hari (date) atau satu bulan (month). Tanpa parameter: hari ini.",
+                "description": "Satu hari (date), satu bulan (month), atau rentang (from \u0026 to). Tanpa parameter: hari ini.",
                 "produces": [
                     "application/json"
                 ],
@@ -308,6 +308,18 @@ const docTemplate = `{
                         "type": "string",
                         "description": "YYYY-MM",
                         "name": "month",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Awal rentang YYYY-MM-DD",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Akhir rentang YYYY-MM-DD",
+                        "name": "to",
                         "in": "query"
                     }
                 ],
@@ -1376,6 +1388,82 @@ const docTemplate = `{
                 }
             }
         },
+        "/reports/range": {
+            "get": {
+                "description": "Total pemasukan per metode pembayaran (Tunai, QRIS, Grab), pengeluaran, laba/rugi, rekap per hari, dan menu terlaris. Pesanan batal tidak dihitung.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "report"
+                ],
+                "summary": "Laporan rentang tanggal",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tanggal awal YYYY-MM-DD. Kosong berarti hari ini",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tanggal akhir YYYY-MM-DD. Kosong berarti sama dengan from",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.RangeReport"
+                        }
+                    },
+                    "422": {
+                        "description": "Tanggal salah, terbalik, atau di masa depan",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/reports/range/export": {
+            "get": {
+                "produces": [
+                    "text/csv"
+                ],
+                "tags": [
+                    "report"
+                ],
+                "summary": "Unduh laporan rentang tanggal (CSV)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tanggal awal YYYY-MM-DD",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Tanggal akhir YYYY-MM-DD",
+                        "name": "to",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    }
+                }
+            }
+        },
         "/users": {
             "get": {
                 "produces": [
@@ -1700,9 +1788,17 @@ const docTemplate = `{
                         "$ref": "#/definitions/controllers.orderItemRequest"
                     }
                 },
-                "source": {
-                    "description": "Source: \"dine_in\" (default) atau \"grab\".",
+                "payment_method": {
+                    "description": "PaymentMethod: \"cash\" (default) atau \"qris\". Diabaikan untuk pesanan Grab.",
                     "type": "string"
+                },
+                "source": {
+                    "description": "Source: \"dine_in\" (default, wajib table_number), \"takeaway\" (wajib customer_name), atau \"grab\".",
+                    "type": "string"
+                },
+                "table_number": {
+                    "type": "string",
+                    "maxLength": 10
                 }
             }
         },
@@ -1798,10 +1894,17 @@ const docTemplate = `{
                 "income": {
                     "type": "integer"
                 },
+                "income_cash": {
+                    "description": "Pemasukan per metode pembayaran. Data lama \"non_cash\" tidak masuk ke salah satunya.",
+                    "type": "integer"
+                },
                 "income_dine_in": {
                     "type": "integer"
                 },
                 "income_grab": {
+                    "type": "integer"
+                },
+                "income_qris": {
                     "type": "integer"
                 },
                 "orders_dine_in": {
@@ -1836,10 +1939,17 @@ const docTemplate = `{
                 "income": {
                     "type": "integer"
                 },
+                "income_cash": {
+                    "description": "Pemasukan per metode pembayaran. Data lama \"non_cash\" tidak masuk ke salah satunya.",
+                    "type": "integer"
+                },
                 "income_dine_in": {
                     "type": "integer"
                 },
                 "income_grab": {
+                    "type": "integer"
+                },
+                "income_qris": {
                     "type": "integer"
                 },
                 "orders_dine_in": {
@@ -1948,6 +2058,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "status": {
+                    "type": "string"
+                },
+                "table_number": {
                     "type": "string"
                 },
                 "updated_at": {
@@ -2119,6 +2232,9 @@ const docTemplate = `{
                 "subtotal": {
                     "type": "integer"
                 },
+                "table_number": {
+                    "type": "string"
+                },
                 "total": {
                     "type": "integer"
                 },
@@ -2187,6 +2303,41 @@ const docTemplate = `{
                 },
                 "total_pages": {
                     "type": "integer"
+                }
+            }
+        },
+        "models.RangeReport": {
+            "type": "object",
+            "properties": {
+                "cancelled_orders": {
+                    "type": "integer"
+                },
+                "days": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.DaySummary"
+                    }
+                },
+                "expenses_by_category": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "from": {
+                    "type": "string"
+                },
+                "to": {
+                    "type": "string"
+                },
+                "top_items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/models.TopItem"
+                    }
+                },
+                "total": {
+                    "$ref": "#/definitions/models.DaySummary"
                 }
             }
         },

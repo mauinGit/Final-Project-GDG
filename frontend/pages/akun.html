@@ -3,43 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Akun · Kedai Mang Robin</title>
+<meta name="theme-color" content="#631411">
+<title>Akun · Nasi Goreng Mang Robin</title>
+<link rel="icon" href="/assets/logo.webp">
 <link rel="stylesheet" href="/assets/app.css">
 <script src="/assets/icons.js" defer></script>
 <script src="/assets/app.js" defer></script>
 <script src="/assets/akun.js" defer></script>
 </head>
 <body data-role="kasir">
+<div class="splash" id="splash" aria-hidden="true"><img src="/assets/logo.webp" alt="" width="112" height="112"><p>Nasi Goreng Mang Robin</p><span class="splash-bar"></span></div>
 <main>
-  <div class="page-title"><h1>Akun</h1></div>
-
-  <section class="panel">
-    <h2>Ganti Kata Sandi Saya</h2>
-    <p class="muted">Masuk sebagai <b id="myUsername">…</b>. Setelah kata sandi diganti, Anda perlu masuk lagi.</p>
-    <form id="pwForm" novalidate>
-      <div class="field">
-        <label for="current">Kata sandi lama</label>
-        <input id="current" type="password" autocomplete="current-password">
-      </div>
-      <div class="field">
-        <label for="next">Kata sandi baru</label>
-        <input id="next" type="password" autocomplete="new-password">
-        <div class="hint">Minimal 6 karakter.</div>
-      </div>
-      <div class="field">
-        <label for="next2">Ulangi kata sandi baru</label>
-        <input id="next2" type="password" autocomplete="new-password">
-      </div>
-      <p class="error-text" id="pwError" role="alert"></p>
-      <button type="submit" id="pwBtn">Simpan Kata Sandi Baru</button>
-    </form>
-  </section>
-
-  <section class="panel">
-    <h2>Akun Koki</h2>
-    <p class="muted">Jika koki lupa kata sandi, atur ulang di sini. Tablet dapur perlu masuk lagi dengan kata sandi baru.</p>
-    <div id="kokiList"><p class="muted">Memuat…</p></div>
-  </section>
+  <div class="page-head">
+    <div class="titles"><h1>Akun</h1><p class="sub">Kata sandi Anda dan akun koki</p></div>
+  </div>
+  <div class="acc-grid">
+    <section class="panel">
+      <div class="panel-head"><h2><i data-icon="lock"></i>Ganti kata sandi saya</h2></div>
+      <p class="muted mb-1">Masuk sebagai <b id="myUsername">…</b>. Setelah kata sandi diganti, Anda perlu masuk lagi.</p>
+      <form id="pwForm" novalidate>
+        <div class="field"><label for="current">Kata sandi lama</label><input id="current" type="password" autocomplete="current-password"></div>
+        <div class="field"><label for="next">Kata sandi baru</label><input id="next" type="password" autocomplete="new-password"><div class="hint">Minimal 6 karakter.</div></div>
+        <div class="field"><label for="next2">Ulangi kata sandi baru</label><input id="next2" type="password" autocomplete="new-password"></div>
+        <p class="error-text" id="pwError" role="alert"></p>
+        <button type="submit" id="pwBtn">Simpan kata sandi baru</button>
+      </form>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2><i data-icon="dapur"></i>Akun koki</h2></div>
+      <p class="muted mb-1">Jika koki lupa kata sandi, atur ulang di sini. Tablet dapur perlu masuk lagi dengan kata sandi baru.</p>
+      <div id="kokiList"><p class="muted">Memuat…</p></div>
+    </section>
+  </div>
 </main>
 </body>
 </html>

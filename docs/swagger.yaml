@@ -117,8 +117,16 @@ definitions:
         maxItems: 100
         minItems: 1
         type: array
+      payment_method:
+        description: 'PaymentMethod: "cash" (default) atau "qris". Diabaikan untuk
+          pesanan Grab.'
+        type: string
       source:
-        description: 'Source: "dine_in" (default) atau "grab".'
+        description: 'Source: "dine_in" (default, wajib table_number), "takeaway"
+          (wajib customer_name), atau "grab".'
+        type: string
+      table_number:
+        maxLength: 10
         type: string
     required:
     - items
@@ -183,9 +191,15 @@ definitions:
         type: object
       income:
         type: integer
+      income_cash:
+        description: Pemasukan per metode pembayaran. Data lama "non_cash" tidak masuk
+          ke salah satunya.
+        type: integer
       income_dine_in:
         type: integer
       income_grab:
+        type: integer
+      income_qris:
         type: integer
       orders_dine_in:
         type: integer
@@ -208,9 +222,15 @@ definitions:
         type: integer
       income:
         type: integer
+      income_cash:
+        description: Pemasukan per metode pembayaran. Data lama "non_cash" tidak masuk
+          ke salah satunya.
+        type: integer
       income_dine_in:
         type: integer
       income_grab:
+        type: integer
+      income_qris:
         type: integer
       orders_dine_in:
         type: integer
@@ -282,6 +302,8 @@ definitions:
       source:
         type: string
       status:
+        type: string
+      table_number:
         type: string
       updated_at:
         type: string
@@ -395,6 +417,8 @@ definitions:
         type: string
       subtotal:
         type: integer
+      table_number:
+        type: string
       total:
         type: integer
       updated_at:
@@ -440,6 +464,29 @@ definitions:
         type: integer
       total_pages:
         type: integer
+    type: object
+  models.RangeReport:
+    properties:
+      cancelled_orders:
+        type: integer
+      days:
+        items:
+          $ref: '#/definitions/models.DaySummary'
+        type: array
+      expenses_by_category:
+        additionalProperties:
+          type: integer
+        type: object
+      from:
+        type: string
+      to:
+        type: string
+      top_items:
+        items:
+          $ref: '#/definitions/models.TopItem'
+        type: array
+      total:
+        $ref: '#/definitions/models.DaySummary'
     type: object
   models.TopItem:
     properties:
@@ -656,8 +703,8 @@ paths:
       - menu
   /expenses:
     get:
-      description: 'Satu hari (date) atau satu bulan (month). Tanpa parameter: hari
-        ini.'
+      description: 'Satu hari (date), satu bulan (month), atau rentang (from & to).
+        Tanpa parameter: hari ini.'
       parameters:
       - description: YYYY-MM-DD
         in: query
@@ -666,6 +713,14 @@ paths:
       - description: YYYY-MM
         in: query
         name: month
+        type: string
+      - description: Awal rentang YYYY-MM-DD
+        in: query
+        name: from
+        type: string
+      - description: Akhir rentang YYYY-MM-DD
+        in: query
+        name: to
         type: string
       produces:
       - application/json
@@ -1385,6 +1440,56 @@ paths:
           schema:
             type: file
       summary: Unduh rekap bulanan (CSV)
+      tags:
+      - report
+  /reports/range:
+    get:
+      description: Total pemasukan per metode pembayaran (Tunai, QRIS, Grab), pengeluaran,
+        laba/rugi, rekap per hari, dan menu terlaris. Pesanan batal tidak dihitung.
+      parameters:
+      - description: Tanggal awal YYYY-MM-DD. Kosong berarti hari ini
+        in: query
+        name: from
+        type: string
+      - description: Tanggal akhir YYYY-MM-DD. Kosong berarti sama dengan from
+        in: query
+        name: to
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.RangeReport'
+        "422":
+          description: Tanggal salah, terbalik, atau di masa depan
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Laporan rentang tanggal
+      tags:
+      - report
+  /reports/range/export:
+    get:
+      parameters:
+      - description: Tanggal awal YYYY-MM-DD
+        in: query
+        name: from
+        type: string
+      - description: Tanggal akhir YYYY-MM-DD
+        in: query
+        name: to
+        type: string
+      produces:
+      - text/csv
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+      summary: Unduh laporan rentang tanggal (CSV)
       tags:
       - report
   /users:

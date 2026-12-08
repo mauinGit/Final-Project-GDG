@@ -1,7 +1,7 @@
 "use strict";
 
 document.addEventListener("DOMContentLoaded", () => {
-  const { $, h, api, rp, today, toast, confirm, form } = App;
+  const { $, h, api, rp, today, toast, confirm, form, icon, tglSingkat } = App;
 
   const CATEGORIES = [
     { value: "bahan_baku", label: "Bahan Baku" },
@@ -10,59 +10,64 @@ document.addEventListener("DOMContentLoaded", () => {
   ];
   const label = (c) => (CATEGORIES.find((x) => x.value === c) || {}).label || c;
 
-  $("#date").value = today();
-  $("#date").max = today();
+  let cat = "";
+  let list = [];
+
+  // Bawaan: awal bulan ini sampai hari ini.
+  $("#to").value = today();
+  $("#from").value = today().slice(0, 8) + "01";
+  $("#from").max = today();
+  $("#to").max = today();
+
+  const chips = [["", "Semua"], ...CATEGORIES.map((c) => [c.value, c.label])];
+  $("#catChips").replaceChildren(...chips.map(([v, l]) =>
+    h("button", { type: "button", class: "chip", "aria-pressed": String(v === cat), onclick: () => { cat = v; paintChips(); render(); } }, l)));
+  function paintChips() {
+    [...$("#catChips").children].forEach((b, i) => b.setAttribute("aria-pressed", String(chips[i][0] === cat)));
+  }
 
   async function load() {
-    const date = $("#date").value || today();
+    let f = $("#from").value || today();
+    let t = $("#to").value || f;
+    if (t < f) [f, t] = [t, f];
     try {
-      const [list, rep] = await Promise.all([
-        api("/api/expenses?date=" + date),
-        api("/api/reports/daily?date=" + date),
-      ]);
-      renderSummary(rep);
-      renderList(list);
+      list = await api(`/api/expenses?from=${f}&to=${t}`);
+      render();
     } catch (e) {
       $("#list").replaceChildren(h("p", { class: "empty-state" }, e.message));
     }
+    App.ready();
   }
 
-  function renderSummary(r) {
-    $("#summary").replaceChildren(
-      ...CATEGORIES.map((c) => stat(c.label, rp(r.expenses_by_category[c.value] || 0))),
-      stat("Total pengeluaran", rp(r.expenses)),
-      stat("Pemasukan", rp(r.income)),
-      stat(r.profit < 0 ? "Rugi" : "Laba", rp(Math.abs(r.profit)), r.profit < 0 ? "neg" : "pos"),
-    );
-  }
-
-  const stat = (k, v, cls = "") => h("div", { class: "stat " + cls }, h("div", { class: "k" }, k), h("div", { class: "v num" }, v));
-
-  function renderList(list) {
-    if (!list.length) {
-      $("#list").replaceChildren(h("p", { class: "empty-state" }, "Belum ada pengeluaran pada tanggal ini."));
+  function render() {
+    const shown = cat ? list.filter((e) => e.category === cat) : list;
+    $("#total").textContent = rp(shown.reduce((t, e) => t + e.amount, 0));
+    $("#count").textContent = shown.length + " transaksi";
+    if (!shown.length) {
+      $("#list").replaceChildren(h("p", { class: "empty-state" }, icon("pengeluaran"), "Belum ada pengeluaran pada rentang ini."));
       return;
     }
-    const total = list.reduce((t, e) => t + e.amount, 0);
     $("#list").replaceChildren(h("table", { class: "data" },
       h("thead", {}, h("tr", {},
-        h("th", {}, "Kategori"), h("th", {}, "Keterangan"), h("th", { class: "num" }, "Nominal"), h("th", {}, ""))),
-      h("tbody", {}, list.map((e) => h("tr", {},
-        h("td", {}, h("span", { class: "cat-chip" }, label(e.category))),
+        h("th", {}, "No"), h("th", {}, "Tanggal"), h("th", {}, "Kategori"), h("th", {}, "Deskripsi"),
+        h("th", { class: "num" }, "Nominal"), h("th", { class: "num" }, "Aksi"))),
+      h("tbody", {}, shown.map((e, i) => h("tr", {},
+        h("td", { class: "num" }, i + 1),
+        h("td", {}, tglSingkat(e.expense_date)),
+        h("td", {}, h("span", { class: "badge badge-pending" }, label(e.category))),
         h("td", {}, e.description),
-        h("td", { class: "num" }, rp(e.amount)),
+        h("td", { class: "num money neg" }, rp(e.amount)),
         h("td", {}, h("div", { class: "row-actions" },
-          h("button", { type: "button", class: "icon-btn", "aria-label": "Ubah", title: "Ubah", onclick: () => edit(e) }, App.icon("edit")),
-          h("button", { type: "button", class: "icon-btn danger", "aria-label": "Hapus", title: "Hapus", onclick: () => remove(e) }, App.icon("trash"))))))),
-      h("tfoot", {}, h("tr", {}, h("td", { colspan: "2" }, "Total"), h("td", { class: "num" }, rp(total)), h("td", {}))),
+          h("button", { type: "button", class: "icon-btn", "aria-label": "Ubah", title: "Ubah", onclick: () => edit(e) }, icon("edit")),
+          h("button", { type: "button", class: "icon-btn danger", "aria-label": "Hapus", title: "Hapus", onclick: () => remove(e) }, icon("trash"))))))),
     ));
   }
 
   function fields(e) {
     return [
-      { name: "expense_date", label: "Tanggal", type: "date", value: e ? e.expense_date : $("#date").value || today() },
-      { name: "category", label: "Kategori", type: "select", options: CATEGORIES, value: e ? e.category : "bahan_baku" },
-      { name: "description", label: "Keterangan", value: e ? e.description : "", placeholder: "Contoh: Beli ayam 5 kg, gas, listrik" },
+      { name: "expense_date", label: "Tanggal", type: "date", value: e ? e.expense_date : today() },
+      { name: "category", label: "Kategori", type: "select", options: CATEGORIES, value: e ? e.category : cat || "bahan_baku" },
+      { name: "description", label: "Deskripsi", value: e ? e.description : "", placeholder: "Contoh: Beras 10 kg, gas, telur" },
       { name: "amount", label: "Nominal (Rp)", type: "number", value: e ? e.amount : "", placeholder: "0" },
     ];
   }
@@ -71,13 +76,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function add() {
     const saved = await form({
-      title: "Catat Pengeluaran",
+      title: "Tambah Pengeluaran",
       fields: fields(null),
       onSubmit: (v) => api("/api/expenses", { method: "POST", body: body(v) }),
     });
     if (saved) {
       toast("Pengeluaran tersimpan", "ok");
-      if (saved.expense_date) $("#date").value = saved.expense_date;
+      if (saved.expense_date && saved.expense_date < $("#from").value) $("#from").value = saved.expense_date;
       load();
     }
   }
@@ -107,7 +112,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   $("#addBtn").addEventListener("click", add);
-  $("#date").addEventListener("change", load);
-  $("#todayBtn").addEventListener("click", () => { $("#date").value = today(); load(); });
+  $("#from").addEventListener("change", load);
+  $("#to").addEventListener("change", load);
   load();
 });

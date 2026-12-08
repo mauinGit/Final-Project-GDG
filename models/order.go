@@ -10,11 +10,13 @@ const (
 	StatusCancelled = "cancelled"
 
 	PaymentCash    = "cash"     // Tunai
+	PaymentQRIS    = "qris"     // QRIS
 	PaymentNonCash = "non_cash" // data lama sebelum Sprint 2, tidak dipakai lagi
 	PaymentGrab    = "grab"
 
-	SourceDineIn = "dine_in"
-	SourceGrab   = "grab"
+	SourceDineIn   = "dine_in"  // makan di tempat, wajib nomor meja
+	SourceTakeaway = "takeaway" // bawa pulang, wajib nama pelanggan
+	SourceGrab     = "grab"     // bawa pulang lewat Grab, wajib kode Grab
 )
 
 // UndoWindow adalah batas waktu koki boleh menekan "Batalkan langkah" (FR-17).
@@ -40,6 +42,7 @@ type Order struct {
 	OrderDate     string      `json:"order_date"`
 	Source        string      `json:"source"`
 	GrabOrderID   string      `json:"grab_order_id"`
+	TableNumber   string      `json:"table_number"`
 	CustomerName  string      `json:"customer_name"`
 	Status        string      `json:"status"`
 	CancelReason  string      `json:"cancel_reason"`
@@ -76,6 +79,7 @@ type KitchenOrder struct {
 	OrderDate    string        `json:"order_date"`
 	Source       string        `json:"source"`
 	GrabOrderID  string        `json:"grab_order_id"`
+	TableNumber  string        `json:"table_number"`
 	CustomerName string        `json:"customer_name"`
 	Status       string        `json:"status"`
 	IsEdited     bool          `json:"is_edited"`
@@ -95,13 +99,13 @@ func (o Order) ForKitchen() KitchenOrder {
 	}
 	return KitchenOrder{
 		ID: o.ID, QueueNumber: o.QueueNumber, OrderDate: o.OrderDate, Source: o.Source,
-		GrabOrderID: o.GrabOrderID, CustomerName: o.CustomerName, Status: o.Status, IsEdited: o.IsEdited,
+		GrabOrderID: o.GrabOrderID, TableNumber: o.TableNumber, CustomerName: o.CustomerName, Status: o.Status, IsEdited: o.IsEdited,
 		ConfirmedAt: o.ConfirmedAt, CookingAt: o.CookingAt, DoneAt: o.DoneAt,
 		CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt, Items: items,
 	}
 }
 
-//Paging
+// Paging
 type PageMeta struct {
 	Page       int `json:"page"`
 	Limit      int `json:"limit"`
@@ -109,7 +113,7 @@ type PageMeta struct {
 	TotalPages int `json:"total_pages"`
 }
 
-//Hasil Paging
+// Hasil Paging
 type OrderListResult struct {
 	Data []Order  `json:"data"`
 	Meta PageMeta `json:"meta"`

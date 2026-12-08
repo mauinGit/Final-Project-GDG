@@ -113,7 +113,7 @@ func menuBervarian() map[int64]models.MenuItem {
 }
 
 func tunai(paid int, items ...models.OrderItem) OrderInput {
-	return OrderInput{CustomerName: "Budi", Items: items, AmountPaid: paid}
+	return OrderInput{TableNumber: "5", CustomerName: "Budi", Items: items, AmountPaid: paid}
 }
 
 /* ---------------- membuat pesanan di tempat ---------------- */
@@ -210,7 +210,7 @@ func TestCreateOrder_ValidasiInput(t *testing.T) {
 		{"jumlah nol", tunai(0, models.OrderItem{MenuItemID: 1, Quantity: 0}), ErrInvalidQuantity},
 		{"menu tidak ada", tunai(99999, models.OrderItem{MenuItemID: 77, Quantity: 1}), ErrMenuNotExist},
 		{"sumber ngawur", OrderInput{Source: "gofood", Items: []models.OrderItem{{MenuItemID: 1, Quantity: 1}}}, ErrInvalidSource},
-		{"nama terlalu panjang", OrderInput{CustomerName: string(make([]rune, 101)), Items: []models.OrderItem{{MenuItemID: 1, Quantity: 1}}, AmountPaid: 20000}, ErrCustomerTooLong},
+		{"nama terlalu panjang", OrderInput{TableNumber: "1", CustomerName: string(make([]rune, 101)), Items: []models.OrderItem{{MenuItemID: 1, Quantity: 1}}, AmountPaid: 20000}, ErrCustomerTooLong},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -508,5 +508,43 @@ func TestCancelOrder_SudahDimasak(t *testing.T) {
 	svc := NewOrderService(&mockOrderStore{transitionErr: repository.ErrStatusChanged})
 	if _, err := svc.CancelOrder(context.Background(), 1, "salah input"); !errors.Is(err, ErrNotEditable) {
 		t.Errorf("mau ErrNotEditable, dapat %v", err)
+	}
+}
+
+func TestCreateOrder_JenisPesananDanPembayaran(t *testing.T) {
+	item := []models.OrderItem{{MenuItemID: 1, Quantity: 1}}
+	cases := []struct {
+		name string
+		in   OrderInput
+		want error
+	}{
+		{"makan di tempat tanpa meja", OrderInput{Items: item, AmountPaid: 20000}, ErrTableRequired},
+		{"meja tidak valid", OrderInput{TableNumber: "meja 1!", Items: item, AmountPaid: 20000}, ErrTableInvalid},
+		{"bawa pulang tanpa nama", OrderInput{Source: models.SourceTakeaway, Items: item, AmountPaid: 20000}, ErrCustomerRequired},
+		{"metode bayar ngawur", OrderInput{TableNumber: "1", PaymentMethod: "kartu", Items: item, AmountPaid: 20000}, ErrInvalidPayment},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := NewOrderService(&mockOrderStore{menuPrices: menuContoh()})
+			if _, err := svc.CreateOrder(context.Background(), tc.in); !errors.Is(err, tc.want) {
+				t.Errorf("mau %v, dapat %v", tc.want, err)
+			}
+		})
+	}
+
+	svc := NewOrderService(&mockOrderStore{menuPrices: menuContoh()})
+	o, err := svc.CreateOrder(context.Background(), OrderInput{TableNumber: " a3 ", PaymentMethod: models.PaymentQRIS, Items: item})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.TableNumber != "A3" || o.PaymentMethod != models.PaymentQRIS || o.AmountPaid != o.Total || o.ChangeAmount != 0 {
+		t.Errorf("QRIS makan di tempat salah: %+v", o)
+	}
+	o, err = svc.CreateOrder(context.Background(), OrderInput{Source: models.SourceTakeaway, CustomerName: "Sari", Items: item, AmountPaid: 50000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.TableNumber != "" || o.PaymentMethod != models.PaymentCash || o.ChangeAmount != 50000-o.Total {
+		t.Errorf("bawa pulang tunai salah: %+v", o)
 	}
 }

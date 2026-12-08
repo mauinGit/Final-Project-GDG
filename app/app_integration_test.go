@@ -210,19 +210,23 @@ func TestHalaman_DialihkanSesuaiPeran(t *testing.T) {
 		{kasir, "kasir", "/kasir", 200, ""},
 		{kasir, "kasir", "/kasir/menu", 200, ""},
 		{kasir, "kasir", "/kasir/akun", 200, ""},
-		{kasir, "kasir", "/kasir/riwayat", 200, ""},
+		{kasir, "kasir", "/kasir/dashboard", 200, ""},
+		{kasir, "kasir", "/kasir/riwayat", 301, "/kasir/laporan"}, // digabung ke Laporan
 		{kasir, "kasir", "/kasir/pengeluaran", 200, ""},
 		{kasir, "kasir", "/kasir/laporan", 200, ""},
 		{kasir, "kasir", "/struk/1", 200, ""},
 		{kasir, "kasir", "/dapur", 200, ""}, // pantau antrean, hanya baca
 		{koki, "koki", "/", 302, "/dapur"},
 		{koki, "koki", "/dapur", 200, ""},
+		{koki, "koki", "/dapur/riwayat", 200, ""},
+		{anon, "tamu", "/dapur/riwayat", 302, "/login"},
 		{koki, "koki", "/kasir", 302, "/dapur"},
 		{koki, "koki", "/kasir/menu", 302, "/dapur"},
 		{koki, "koki", "/kasir/akun", 302, "/dapur"},
 		{koki, "koki", "/kasir/laporan", 302, "/dapur"}, // skenario UAT 7
 		{koki, "koki", "/kasir/pengeluaran", 302, "/dapur"},
-		{koki, "koki", "/kasir/riwayat", 302, "/dapur"},
+		{koki, "koki", "/kasir/dashboard", 302, "/dapur"},
+		{koki, "koki", "/kasir/riwayat", 301, "/kasir/laporan"},
 		{koki, "koki", "/struk/1", 302, "/dapur"},
 		{koki, "koki", "/tidak-ada", 302, "/"}, // alamat tak dikenal
 	}
@@ -414,7 +418,7 @@ func TestMenu_SeedDanKelolaMenuLengkap(t *testing.T) {
 		t.Error("menu nonaktif harus tetap tampil di Kelola Menu")
 	}
 	order := map[string]any{
-		"customer_name": "Budi", "amount_paid": 10000,
+		"customer_name": "Budi", "table_number": "3", "amount_paid": 10000,
 		"items": []map[string]any{{"menu_item_id": menuID, "variant_id": v.body["id"], "quantity": 1}},
 	}
 	expect(t, kasir.do("POST", "/api/orders", order, true), 422, "pesan menu nonaktif")
@@ -459,7 +463,7 @@ func TestStatus_KokiTidakBisaMembatalkan(t *testing.T) {
 	menus := kasir.do("GET", "/api/menu", nil, false).list
 	kwetiau := menus[1].(map[string]any)["menus"].([]any)[0].(map[string]any)
 	created := kasir.do("POST", "/api/orders", map[string]any{
-		"customer_name": "Meja 2", "amount_paid": 20000,
+		"customer_name": "Meja 2", "table_number": "3", "amount_paid": 20000,
 		"items": []map[string]any{{"menu_item_id": kwetiau["id"], "quantity": 1, "note": "tanpa sayur"}},
 	}, true)
 	expect(t, created, 201, "buat pesanan")

@@ -111,5 +111,6 @@ func NewRouter(pool *pgxpool.Pool, cfg *config.Config, log *slog.Logger) (*gin.E
 		SecureCookies:  secure,
 		Log:            log,
 		AllowedOrigins: cfg.AllowedOrigins(),
+		Maintenance:    cfg.MaintenanceMessage,
 	}), nil
 }

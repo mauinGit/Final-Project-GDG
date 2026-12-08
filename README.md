@@ -35,16 +35,17 @@ Ada dua peran: **kasir** dan **koki**. Masing-masing login dengan username dan l
 
 | Halaman | Peran | Isi |
 |---|---|---|
-| `/kasir` | Kasir | Ringkasan hari ini, pesanan **Di Tempat** atau **Pesanan Grab**, varian, catatan per item, uang diterima + kembalian, konfirmasi, cetak struk, ubah/batalkan pesanan yang masih Menunggu |
-| `/kasir/riwayat` | Kasir | Cari nomor pesanan atau Kode Grab, filter tanggal/sumber/status, cetak ulang struk |
-| `/kasir/pengeluaran` | Kasir | Catat, ubah, hapus pengeluaran (Bahan Baku, Operasional, Lainnya) |
-| `/kasir/laporan` | Kasir | Laporan harian & bulanan: pemasukan Di Tempat vs Grab, pengeluaran, laba/rugi, menu terlaris, unduh CSV |
-| `/kasir/menu` | Kasir | Kelola kategori, menu, varian, tandai habis, atur urutan |
+| `/kasir` | Kasir | Halaman pertama setelah masuk, khusus memesan: cari menu, varian, catatan per item. **Makan di tempat** (wajib nomor meja) atau **Bawa pulang** (wajib nama; centang Grab untuk mengisi Kode Grab). Bayar **Tunai** (uang diterima + kembalian) atau **QRIS** |
+| `/kasir/dashboard` | Kasir | Ringkasan hari ini (pemasukan, pengeluaran, laba, jumlah pesanan) dibanding kemarin, pemasukan per Tunai/QRIS/Grab, grafik 14 hari, menu terlaris |
+| `/kasir/laporan` | Kasir | Laporan + riwayat dalam satu halaman: pilih rentang tanggal (maks. 366 hari), total per Tunai/QRIS/Grab, tabel transaksi dengan cari (nomor, meja, nama, Kode Grab) dan saring status, lihat/cetak struk, unduh CSV |
+| `/kasir/pengeluaran` | Kasir | Catat, ubah, hapus pengeluaran (Bahan Baku, Operasional, Lainnya) per rentang tanggal |
+| `/kasir/menu` | Kasir | Kartu menu dengan foto, tandai habis, edit menu + varian dalam satu dialog, kelola dan urutkan kategori |
 | `/kasir/akun` | Kasir | Ganti kata sandi sendiri, reset kata sandi koki |
-| `/dapur` | Koki (kasir hanya melihat) | Antrean FIFO dengan label GRAB, bunyi + sorotan pesanan baru, tombol **Mulai Masak** / **Selesai**, **Batalkan langkah** (60 detik), Selesai Hari Ini |
-| `/struk/:id` | Kasir | Struk 58 mm siap cetak |
+| `/dapur` | Koki (kasir hanya melihat dan bisa ubah/batalkan/cetak) | Koki: dua kolom **Menunggu · Sedang dimasak**, tombol **Mulai Masak** / **Selesai**, **Batalkan langkah** (60 detik). Kasir: tambahan kolom **Siap diambil** untuk pesanan yang bisa diserahkan ke pelanggan |
+| `/dapur/riwayat` | Koki, Kasir | Riwayat pesanan per tanggal tanpa nominal uang: selesai/dibatalkan, waktu masak, jumlah porsi, rata-rata lama masak |
+| `/struk/:id` | Kasir | Struk 58 mm siap cetak (alamat lama `/kasir/riwayat` diarahkan ke Laporan) |
 
-Di laptop navigasi ada di sidebar kiri; di HP dan tablet tegak pindah ke bottom bar.
+Di laptop dan tablet navigasi ada di sidebar kiri berisi jam (WIB) dan status printer Bluetooth. Ketuk logo untuk menciutkan sidebar menjadi logo + ikon, ketuk lagi untuk membukanya (pilihan diingat per perangkat). Di HP navigasi pindah ke bottom bar dengan jam dan jumlah antrean di bagian atas. Di halaman kasir, ringkasan antrean dapur (Menunggu, Dimasak, Siap diambil) ada di atas keranjang; ketuk **Siap diambil** untuk melihat pesanan yang sudah bisa diserahkan. Bunyi pendek diputar saat ada pesanan baru dan saat pesanan selesai dimasak; bisa dimatikan dari sidebar atau halaman dapur.
 
 Halaman dapur memeriksa pesanan baru setiap 2 detik dan halaman kasir setiap 3 detik, tanpa perlu reload. Polling dipakai karena Vercel tidak mendukung WebSocket.
 
@@ -126,11 +127,10 @@ Buka `http://localhost:8080`. Migrasi, akun awal, dan contoh menu dibuat otomati
 
 ## Mencetak struk
 
-Struk adalah halaman web berukuran 58 mm yang dicetak lewat dialog cetak browser.
+Setiap pesanan (menunggu, dimasak, selesai, dibatalkan) punya tombol **Struk** yang membuka pratinjau: logo, nomor pesanan, jenis, meja/nama/Kode Grab, item, total, dan metode bayar. Dari pratinjau ada dua cara cetak:
 
-- Di pengaturan cetak, pilih printer thermal, ukuran kertas 58 mm, margin **Tidak ada**, dan matikan **Header dan footer**.
-- Tablet Android + printer Bluetooth: pasang aplikasi printer seperti **RawBT**, lalu pilih RawBT sebagai printer di dialog cetak Chrome.
-- Struk bisa dicetak ulang dari daftar pesanan di halaman kasir atau dari Riwayat.
+- **Cetak Bluetooth** (Chrome/Edge di Android, Windows, ChromeOS): hubungkan printer thermal 58 mm sekali lewat kartu printer di sidebar atau menu "Lainnya". Struk dikirim langsung sebagai perintah ESC/POS (32 karakter per baris) lewat Web Bluetooth, tanpa aplikasi tambahan. Browser mengingat printer yang sudah diizinkan. Web Bluetooth tidak tersedia di iPhone/iPad dan Firefox.
+- **Printer biasa**: membuka `/struk/:id` dan dialog cetak browser. Pilih ukuran kertas 58 mm, margin **Tidak ada**, dan matikan **Header dan footer**. Cara ini juga bisa dipakai dengan aplikasi seperti **RawBT** di Android.
 
 ---
 
@@ -142,6 +142,7 @@ Aplikasi menolak start bila variabel wajib kosong atau tidak valid, dengan pesan
 |---|---|
 | `DATABASE_URL` | Connection string PostgreSQL. Bila diisi, `DB_*` diabaikan |
 | `DB_USER` / `DB_PASSWORD` / `DB_NAME` / `DB_HOST` / `DB_PORT` | Alternatif `DATABASE_URL` |
+| `MAINTENANCE_MESSAGE` | Opsional. Jika diisi, semua halaman menampilkan "Sedang dalam perbaikan" dengan pesan ini (mis. `Kembali jam 01.00`). Kosongkan lalu redeploy untuk membuka lagi |
 | `APP_PORT` | Port lokal — default `8080`. Jika `PORT` ada (diisi otomatis oleh Vercel), `PORT` yang dipakai |
 | `APP_ENV` | `development` atau `production` — default `development` |
 | `JWT_SECRET` | **Minimal 32 karakter.** Generate: `openssl rand -base64 48` |
@@ -212,8 +213,8 @@ Ringkasan endpoint (semua di bawah `/api`):
 | `GET` | `/auth/me` | Kasir, Koki |
 | `POST` | `/auth/password` | Kasir |
 | `GET` | `/users` · `PUT /users/{id}/password` | Kasir (reset koki) |
-| `GET` | `/orders`, `/orders/{id}` | Kasir, Koki (koki tanpa data uang) |
-| `POST` | `/orders` | Kasir |
+| `GET` | `/orders` (`?q=&date=&from=&to=&source=&status=`), `/orders/{id}` | Kasir, Koki (koki tanpa data uang) |
+| `POST` | `/orders` (`source`: `dine_in` + `table_number`, `takeaway` + `customer_name`, atau `grab` + `grab_order_id`; `payment_method`: `cash` atau `qris`) | Kasir |
 | `PUT` | `/orders/{id}` (ubah, hanya Menunggu) | Kasir |
 | `POST` | `/orders/{id}/cancel` (wajib alasan) | Kasir |
 | `PATCH` | `/orders/{id}/status` | Koki |
@@ -228,7 +229,8 @@ Ringkasan endpoint (semua di bawah `/api`):
 | `POST` · `PATCH` · `DELETE` | `/categories` · `/categories/{id}` · `PUT /categories/order` | Kasir |
 | `GET` | `/reports/daily`, `/reports/monthly` | Kasir |
 | `GET` | `/reports/daily/export`, `/reports/monthly/export` (CSV) | Kasir |
-| `GET` · `POST` | `/expenses` | Kasir |
+| `GET` | `/reports/range?from=&to=` · `/reports/range/export` (CSV, maks. 366 hari) | Kasir |
+| `GET` · `POST` | `/expenses` (`?date=` atau `?from=&to=`) | Kasir |
 | `PATCH` · `DELETE` | `/expenses/{id}` | Kasir |
 
 Request yang mengubah data dari browser wajib membawa header `X-CSRF-Token` berisi nilai cookie `of_csrf`. Login hanya mengirim token lewat cookie, tidak di body response.

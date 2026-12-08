@@ -34,6 +34,7 @@ type Deps struct {
 	SecureCookies  bool
 	Log            *slog.Logger
 	AllowedOrigins []string
+	Maintenance    string // pesan mode perbaikan; kosong = mati
 }
 
 const (
@@ -53,6 +54,7 @@ func SetupRouter(d Deps) *gin.Engine {
 
 	r.Use(middleware.CORS(d.AllowedOrigins))
 	r.Use(middleware.SecurityHeaders())
+	r.Use(middleware.Maintenance(d.Maintenance))
 
 	// ---------------- halaman ----------------
 	// no-cache: browser wajib memeriksa ulang, agar tablet kedai langsung memakai versi terbaru setelah update.
@@ -67,12 +69,15 @@ func SetupRouter(d Deps) *gin.Engine {
 	r.GET("/kasir", page(kasir), d.Pages.Serve("kasir.html"))
 	r.GET("/kasir/menu", page(kasir), d.Pages.Serve("menu.html"))
 	r.GET("/kasir/akun", page(kasir), d.Pages.Serve("akun.html"))
-	r.GET("/kasir/riwayat", page(kasir), d.Pages.Serve("riwayat.html"))
+	r.GET("/kasir/dashboard", page(kasir), d.Pages.Serve("dashboard.html"))
+	// Riwayat sudah digabung ke Laporan; alamat lama tetap diarahkan agar bookmark tidak rusak.
+	r.GET("/kasir/riwayat", func(c *gin.Context) { c.Redirect(http.StatusMovedPermanently, "/kasir/laporan") })
 	r.GET("/kasir/pengeluaran", page(kasir), d.Pages.Serve("pengeluaran.html"))
 	r.GET("/kasir/laporan", page(kasir), d.Pages.Serve("laporan.html"))
 	r.GET("/struk/:id", page(kasir), d.Pages.Serve("struk.html"))
 	// Kasir boleh melihat antrean dapur (hanya baca). Tombol status tetap khusus koki di server.
 	r.GET("/dapur", page(kasir, koki), d.Pages.Serve("dapur.html"))
+	r.GET("/dapur/riwayat", page(kasir, koki), d.Pages.Serve("riwayat.html"))
 
 	r.GET("/healthz", d.Health.Healthz)
 	r.GET("/readyz", d.Health.Readyz)
@@ -133,6 +138,8 @@ func SetupRouter(d Deps) *gin.Engine {
 			k.GET("/reports/daily/export", d.Report.DailyCSV)
 			k.GET("/reports/monthly", d.Report.Monthly)
 			k.GET("/reports/monthly/export", d.Report.MonthlyCSV)
+			k.GET("/reports/range", d.Report.Range)
+			k.GET("/reports/range/export", d.Report.RangeCSV)
 
 			k.GET("/expenses", d.Expense.List)
 			k.POST("/expenses", d.Expense.Create)

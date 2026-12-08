@@ -30,11 +30,14 @@ type orderItemRequest struct {
 }
 
 type orderPayload struct {
-	// Source: "dine_in" (default) atau "grab".
-	Source       string             `json:"source"`
-	GrabOrderID  string             `json:"grab_order_id" binding:"max=50"`
-	CustomerName string             `json:"customer_name" binding:"max=100"`
-	Items        []orderItemRequest `json:"items" binding:"required,min=1,max=100,dive"`
+	// Source: "dine_in" (default, wajib table_number), "takeaway" (wajib customer_name), atau "grab".
+	Source       string `json:"source"`
+	GrabOrderID  string `json:"grab_order_id" binding:"max=50"`
+	TableNumber  string `json:"table_number" binding:"max=10"`
+	CustomerName string `json:"customer_name" binding:"max=100"`
+	// PaymentMethod: "cash" (default) atau "qris". Diabaikan untuk pesanan Grab.
+	PaymentMethod string             `json:"payment_method"`
+	Items         []orderItemRequest `json:"items" binding:"required,min=1,max=100,dive"`
 	// AmountPaid: uang tunai yang diterima, wajib untuk pesanan di tempat.
 	AmountPaid int `json:"amount_paid"`
 	// GrabTotal: total sesuai aplikasi Grab, opsional. Kosong berarti dihitung dari harga menu.
@@ -55,7 +58,8 @@ func (req orderPayload) input(cashierID int64) service.OrderInput {
 		items[i] = models.OrderItem{MenuItemID: it.MenuItemID, VariantID: it.VariantID, Quantity: it.Quantity, Note: it.Note}
 	}
 	return service.OrderInput{
-		Source: req.Source, GrabOrderID: req.GrabOrderID, CustomerName: req.CustomerName,
+		Source: req.Source, GrabOrderID: req.GrabOrderID, TableNumber: req.TableNumber,
+		CustomerName: req.CustomerName, PaymentMethod: req.PaymentMethod,
 		Items: items, AmountPaid: req.AmountPaid, GrabTotal: req.GrabTotal, CashierID: cashierID,
 	}
 }
@@ -144,6 +148,8 @@ func (ctrl *OrderController) List(c *gin.Context) {
 	result, err := ctrl.orderService.ListOrders(c.Request.Context(), repository.OrderFilter{
 		Status: c.Query("status"),
 		Date:   c.Query("date"),
+		From:   c.Query("from"),
+		To:     c.Query("to"),
 		Source: c.Query("source"),
 		Search: c.Query("q"),
 		Active: c.Query("active") == "1",
@@ -291,6 +297,10 @@ func writeOrderError(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrInvalidStatus),
 		errors.Is(err, service.ErrInvalidSource),
 		errors.Is(err, service.ErrInvalidDateFilter),
+		errors.Is(err, service.ErrCustomerRequired),
+		errors.Is(err, service.ErrTableRequired),
+		errors.Is(err, service.ErrTableInvalid),
+		errors.Is(err, service.ErrInvalidPayment),
 		errors.Is(err, service.ErrIllegalTransition),
 		errors.Is(err, service.ErrMenuNotExist),
 		errors.Is(err, service.ErrMenuInactive),

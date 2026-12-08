@@ -81,6 +81,38 @@ func (ctrl *ReportController) MonthlyCSV(c *gin.Context) {
 	sendCSV(c, name, data, err)
 }
 
+// Range godoc
+// @Summary      Laporan rentang tanggal
+// @Description  Total pemasukan per metode pembayaran (Tunai, QRIS, Grab), pengeluaran, laba/rugi, rekap per hari, dan menu terlaris. Pesanan batal tidak dihitung.
+// @Tags         report
+// @Produce      json
+// @Param        from query string false "Tanggal awal YYYY-MM-DD. Kosong berarti hari ini"
+// @Param        to   query string false "Tanggal akhir YYYY-MM-DD. Kosong berarti sama dengan from"
+// @Success      200 {object} models.RangeReport
+// @Failure      422 {object} map[string]string "Tanggal salah, terbalik, atau di masa depan"
+// @Router       /reports/range [get]
+func (ctrl *ReportController) Range(c *gin.Context) {
+	report, err := ctrl.svc.RangeReport(c.Request.Context(), c.Query("from"), c.Query("to"))
+	if err != nil {
+		writeReportError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, report)
+}
+
+// RangeCSV godoc
+// @Summary      Unduh laporan rentang tanggal (CSV)
+// @Tags         report
+// @Produce      text/csv
+// @Param        from query string false "Tanggal awal YYYY-MM-DD"
+// @Param        to   query string false "Tanggal akhir YYYY-MM-DD"
+// @Success      200 {file} file
+// @Router       /reports/range/export [get]
+func (ctrl *ReportController) RangeCSV(c *gin.Context) {
+	name, data, err := ctrl.svc.RangeCSV(c.Request.Context(), c.Query("from"), c.Query("to"))
+	sendCSV(c, name, data, err)
+}
+
 func sendCSV(c *gin.Context, name string, data []byte, err error) {
 	if err != nil {
 		writeReportError(c, err)
@@ -96,7 +128,9 @@ func writeReportError(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrInvalidDate),
 		errors.Is(err, service.ErrDateInFuture),
 		errors.Is(err, service.ErrInvalidMonth),
-		errors.Is(err, service.ErrMonthInFuture):
+		errors.Is(err, service.ErrMonthInFuture),
+		errors.Is(err, service.ErrRangeOrder),
+		errors.Is(err, service.ErrRangeTooLong):
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": sentence(err)})
 	default:
 		serverError(c, err)
