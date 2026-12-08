@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"FinalProjectBE/middleware"
+	"FinalProjectBE/models"
 	"FinalProjectBE/repository"
 	"FinalProjectBE/service"
 )
@@ -34,15 +35,25 @@ func (r expenseRequest) input() service.ExpenseInput {
 
 // List godoc
 // @Summary      Daftar pengeluaran
-// @Description  Satu hari (date) atau satu bulan (month). Tanpa parameter: hari ini.
+// @Description  Satu hari (date), satu bulan (month), atau rentang (from & to). Tanpa parameter: hari ini.
 // @Tags         expense
 // @Produce      json
 // @Param        date  query string false "YYYY-MM-DD"
 // @Param        month query string false "YYYY-MM"
+// @Param        from  query string false "Awal rentang YYYY-MM-DD"
+// @Param        to    query string false "Akhir rentang YYYY-MM-DD"
 // @Success      200 {array} models.Expense
 // @Router       /expenses [get]
 func (ctrl *ExpenseController) List(c *gin.Context) {
-	list, err := ctrl.svc.List(c.Request.Context(), c.Query("date"), c.Query("month"))
+	var (
+		list []models.Expense
+		err  error
+	)
+	if c.Query("from") != "" || c.Query("to") != "" {
+		list, err = ctrl.svc.ListRange(c.Request.Context(), c.Query("from"), c.Query("to"))
+	} else {
+		list, err = ctrl.svc.List(c.Request.Context(), c.Query("date"), c.Query("month"))
+	}
 	if err != nil {
 		writeExpenseError(c, err)
 		return
@@ -132,7 +143,9 @@ func writeExpenseError(c *gin.Context, err error) {
 		errors.Is(err, service.ErrInvalidDate),
 		errors.Is(err, service.ErrDateInFuture),
 		errors.Is(err, service.ErrInvalidMonth),
-		errors.Is(err, service.ErrMonthInFuture):
+		errors.Is(err, service.ErrMonthInFuture),
+		errors.Is(err, service.ErrRangeOrder),
+		errors.Is(err, service.ErrRangeTooLong):
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": sentence(err)})
 	default:
 		serverError(c, err)

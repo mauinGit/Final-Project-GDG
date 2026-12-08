@@ -31,11 +31,18 @@ var (
 	ErrCancelReason      = errors.New("tulis alasan pembatalan")
 	ErrCancelReasonLong  = errors.New("alasan pembatalan maksimal 200 karakter")
 	ErrCustomerTooLong   = errors.New("nama pelanggan maksimal 100 karakter")
+	ErrCustomerRequired  = errors.New("nama pelanggan wajib diisi untuk pesanan bawa pulang")
+	ErrTableRequired     = errors.New("nomor meja wajib diisi untuk pesanan makan di tempat")
+	ErrTableInvalid      = errors.New("nomor meja hanya boleh huruf dan angka, maksimal 10 karakter")
+	ErrInvalidPayment    = errors.New("metode pembayaran harus Tunai atau QRIS")
 )
 
 const maxOrderTotal = 100_000_000
 
-var grabCodePattern = regexp.MustCompile(`^[A-Z0-9][A-Z0-9-]{1,49}$`)
+var (
+	grabCodePattern = regexp.MustCompile(`^[A-Z0-9][A-Z0-9-]{1,49}$`)
+	tablePattern    = regexp.MustCompile(`^[A-Z0-9][A-Z0-9-]{0,9}$`)
+)
 
 type OrderStore interface {
 	Create(ctx context.Context, order *models.Order) (*models.Order, error)
@@ -57,11 +64,14 @@ func NewOrderService(repo OrderStore) *OrderService {
 
 // OrderInput menampung isian kasir saat membuat atau mengubah pesanan.
 type OrderInput struct {
-	Source       string // dine_in (default) atau grab
+	Source       string // dine_in (default), takeaway, atau grab
 	GrabOrderID  string
-	CustomerName string
+	TableNumber  string // wajib untuk dine_in
+	CustomerName string // wajib untuk takeaway
 	Items        []models.OrderItem
-	// AmountPaid adalah uang tunai yang diterima. Diabaikan untuk pesanan Grab.
+	// PaymentMethod: cash (default) atau qris. Pesanan Grab selalu dibayar lewat Grab.
+	PaymentMethod string
+	// AmountPaid adalah uang tunai yang diterima. Diabaikan untuk QRIS dan Grab.
 	AmountPaid int
 	// GrabTotal mengganti total pesanan Grab bila nilainya di aplikasi Grab berbeda (FR-44).
 	GrabTotal *int
@@ -89,7 +99,7 @@ func (s *OrderService) CreateOrder(ctx context.Context, in OrderInput) (*models.
 	return s.repo.Create(ctx, order)
 }
 
-// UpdateOrder mengubah pesanan yang masih Menunggu (FR-20). Sumber pesanan tidak bisa diganti.
+// UpdateOrder mengubah pesanan yang masih Menunggu (FR-20). Jenis pesanan tidak bisa diganti.
 func (s *OrderService) UpdateOrder(ctx context.Context, id int64, in OrderInput) (*models.Order, error) {
 	current, err := s.repo.FindByID(ctx, id)
 	if err != nil {
@@ -124,7 +134,17 @@ func (s *OrderService) build(ctx context.Context, in OrderInput) (*models.Order,
 	order := &models.Order{Source: in.Source, CustomerName: in.CustomerName}
 	switch in.Source {
 	case models.SourceDineIn:
-		order.PaymentMethod = models.PaymentCash
+		order.TableNumber = strings.ToUpper(strings.TrimSpace(in.TableNumber))
+		if order.TableNumber == "" {
+			return nil, ErrTableRequired
+		}
+		if !tablePattern.MatchString(order.TableNumber) {
+			return nil, ErrTableInvalid
+		}
+	case models.SourceTakeaway:
+		if order.CustomerName == "" {
+			return nil, ErrCustomerRequired
+		}
 	case models.SourceGrab:
 		order.PaymentMethod = models.PaymentGrab
 		order.GrabOrderID = NormalizeGrabCode(in.GrabOrderID)
@@ -156,11 +176,20 @@ func (s *OrderService) build(ctx context.Context, in OrderInput) (*models.Order,
 		return order, nil
 	}
 
-	if in.AmountPaid < order.Total {
-		return nil, ErrInsufficientPaid
+	switch in.PaymentMethod {
+	case "", models.PaymentCash:
+		order.PaymentMethod = models.PaymentCash
+		if in.AmountPaid < order.Total {
+			return nil, ErrInsufficientPaid
+		}
+		order.AmountPaid = in.AmountPaid
+		order.ChangeAmount = in.AmountPaid - order.Total
+	case models.PaymentQRIS:
+		order.PaymentMethod = models.PaymentQRIS
+		order.AmountPaid = order.Total
+	default:
+		return nil, ErrInvalidPayment
 	}
-	order.AmountPaid = in.AmountPaid
-	order.ChangeAmount = in.AmountPaid - order.Total
 	return order, nil
 }
 
@@ -241,11 +270,14 @@ func (s *OrderService) ListOrders(ctx context.Context, f repository.OrderFilter)
 	if f.Status != "" && !isValidStatus(f.Status) {
 		return nil, ErrInvalidStatus
 	}
-	if f.Source != "" && f.Source != models.SourceDineIn && f.Source != models.SourceGrab {
+	if f.Source != "" && f.Source != models.SourceDineIn && f.Source != models.SourceTakeaway && f.Source != models.SourceGrab {
 		return nil, ErrInvalidSource
 	}
-	if f.Date != "" {
-		if _, err := time.Parse("2006-01-02", f.Date); err != nil {
+	for _, d := range []string{f.Date, f.From, f.To} {
+		if d == "" {
+			continue
+		}
+		if _, err := time.Parse("2006-01-02", d); err != nil {
 			return nil, ErrInvalidDateFilter
 		}
 	}

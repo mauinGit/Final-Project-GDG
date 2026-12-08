@@ -2,6 +2,35 @@
 
 Catatan perubahan per sprint, sesuai PRD bagian 0.7.
 
+## Revisi Tampilan & Alur Kasir
+
+Tanggal: 9 Desember 2026. Revisi pemilik setelah uji coba: identitas mengikuti logo, kasir fokus memesan, laporan lebih sederhana, dan cetak struk Bluetooth.
+
+### Berubah
+
+- **Identitas:** logo Nasi Goreng Mang Robin dipakai di sidebar, login, layar pembuka, dan struk. Warna mengikuti logo (merah marun, kuning, jingga, krem), datar tanpa gradien. Huruf Plus Jakarta Sans untuk teks dan Bitter untuk judul, disimpan sendiri di `frontend/assets/fonts/` (WOFF2 variable, subset Latin, lisensi SIL OFL 1.1) karena CSP tidak mengizinkan Google Fonts.
+- **Gambar warna-warni dan emoji dihapus.** Semua ikon kini ikon garis satu warna; menu tanpa foto memakai ikon kategori yang tenang.
+- **Login** dibagi 70/30: panel kiri berisi logo, salam sesuai jam WIB (Selamat pagi/siang/sore/malam), jam, dan info singkat; panel kanan formulir masuk.
+- **Layar pembuka** berlogo saat halaman memuat.
+- **Kasir** langsung terbuka setelah masuk dan hanya berisi menu + keranjang. Ringkasan hari ini pindah ke **Dashboard** (di bawah Kasir pada navigasi).
+- **Jenis pesanan:** *Makan di tempat* wajib nomor meja; *Bawa pulang* wajib nama pelanggan, dengan centang **Pesanan Grab** untuk mengisi Kode Grab dan total dari aplikasi.
+- **Pembayaran:** Tunai (dengan tombol uang cepat dan kembalian) atau **QRIS** (dicatat dibayar pas).
+- **Antrean Dapur** menjadi papan tiga kolom Menunggu · Dimasak · Selesai hari ini. "Selesai hari ini" pindah dari kasir ke sini.
+- **Riwayat dan Laporan digabung** menjadi satu halaman Laporan dengan rentang tanggal, total per Tunai/QRIS/Grab, tabel transaksi (cari, saring status, halaman), dan unduh CSV. `/kasir/riwayat` diarahkan ke `/kasir/laporan`.
+- **Pengeluaran** dan **Kelola Menu** disederhanakan: daftar per rentang tanggal dengan chip kategori; kartu menu dengan satu dialog untuk data menu, foto, dan varian.
+- **Sidebar** laptop/tablet berisi jam WIB dan status printer, dan bisa diciutkan menjadi logo + ikon dengan mengetuk logo. Ringkasan antrean dapur (Menunggu, Dimasak, Siap diambil) pindah ke atas keranjang kasir; **Siap diambil** membuka daftar pesanan yang bisa diserahkan. Bunyi pendek saat pesanan baru masuk dan saat pesanan selesai dimasak (bisa dimatikan).
+- **Dapur koki** hanya dua kolom (Menunggu, Sedang dimasak); pesanan yang baru ditandai selesai tetap tampil 60 detik untuk dibatalkan. Kolom **Siap diambil** hanya untuk kasir.
+- **Login:** jam juga tampil di HP, pesan salah sandi di tengah, teks promosi dan petunjuk centang dihapus. Scrollbar vertikal di halaman kasir disembunyikan (halaman tetap bisa digulir).
+
+### Ditambahkan
+
+- **Riwayat untuk koki** (`/dapur/riwayat`): pesanan per tanggal tanpa nominal uang, waktu mulai/selesai masak, jumlah porsi, rata-rata lama masak.
+- **Cetak struk Bluetooth** (Web Bluetooth + ESC/POS 58 mm) dan **pratinjau struk** untuk setiap pesanan apa pun statusnya.
+- Migrasi `011_order_type_qris.sql`: kolom `orders.table_number`, sumber `takeaway`, metode bayar `qris`.
+- API: `GET /api/reports/range`, `GET /api/reports/range/export`, filter `from`/`to` di `GET /api/orders` dan `GET /api/expenses`, pencarian pesanan berdasarkan nomor meja dan nama pelanggan. Rekap harian kini memuat `income_cash` dan `income_qris`.
+- Feature test jenis pesanan, QRIS, dan laporan rentang.
+- **Mode perbaikan** lewat env `MAINTENANCE_MESSAGE`.
+
 ## Redesain Tampilan
 
 Tanggal: 8 Desember 2026. Permintaan pemilik setelah uji coba: tampilan lebih ramah dan tidak didominasi tombol kotak.

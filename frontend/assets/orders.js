@@ -1,62 +1,57 @@
-/* Kartu pesanan dan dialog yang dipakai bersama halaman kasir, riwayat, dan dapur. */
+/* Kartu pesanan dan dialog yang dipakai bersama halaman antrean dapur dan laporan. */
 "use strict";
 
 const Orders = (() => {
-  const { h, jam, noPesanan, api, toast } = App;
+  const { h, jam, noPesanan, api, toast, icon, modal, tglSingkat } = App;
 
   const STATUS_LABEL = {
     pending: "Menunggu",
-    cooking: "Sedang Dimasak",
+    cooking: "Dimasak",
     done: "Selesai",
     cancelled: "Dibatalkan",
   };
 
-  const SOURCE_LABEL = { dine_in: "Di Tempat", grab: "Grab" };
-
-  // tglPendek: "7 Des" — penanda pesanan dari hari sebelumnya yang belum selesai.
-  const tglPendek = (d) => new Date(d + "T12:00:00+07:00").toLocaleDateString("id-ID", { day: "numeric", month: "short", timeZone: "Asia/Jakarta" });
-
-  function sourceBadge(o) {
-    return o.source === "grab"
-      ? h("span", { class: "badge badge-grab" }, "GRAB")
-      : h("span", { class: "badge badge-dinein" }, "Di Tempat");
+  // who: siapa pemilik pesanan — "Meja 4", "Budi", atau "Grab GF-123".
+  function who(o) {
+    if (o.source === "dine_in") return o.table_number ? "Meja " + o.table_number : "Makan di tempat";
+    if (o.source === "grab") return "Grab " + o.grab_order_id;
+    return o.customer_name || "Bawa pulang";
   }
 
-  // card membuat satu kartu pesanan. actions: tombol tambahan; extra: elemen tambahan di bawah item.
+  function kindBadge(o) {
+    if (o.source === "grab") return h("span", { class: "badge badge-grab" }, "Grab");
+    if (o.source === "takeaway") return h("span", { class: "badge badge-takeaway" }, "Bawa pulang");
+    return h("span", { class: "badge badge-dinein" }, "Makan di tempat");
+  }
+
+  const statusBadge = (o) => h("span", { class: "badge badge-" + o.status }, STATUS_LABEL[o.status] || o.status);
+
+  // card membuat satu kartu pesanan. actions: tombol; extra: elemen tambahan di bawah item.
   function card(o, actions = [], extra = null, cls = "") {
-    return h("article", { class: "order-card st-" + o.status + (o.source === "grab" ? " is-grab" : "") + (cls ? " " + cls : "") },
-      h("div", { class: "head" },
-        h("span", { class: "no num" }, noPesanan(o.queue_number)),
-        sourceBadge(o),
-        h("span", { class: "badge badge-" + o.status }, STATUS_LABEL[o.status] || o.status),
+    return h("article", { class: "order-card st-" + o.status + (cls ? " " + cls : "") },
+      h("div", { class: "oc-head" },
+        h("span", { class: "oc-no num" }, noPesanan(o.queue_number)),
+        h("span", { class: "oc-who" }, who(o)),
+        h("span", { class: "oc-time" }, jam(o.confirmed_at || o.created_at))),
+      h("div", { class: "oc-badges" },
+        kindBadge(o), statusBadge(o),
+        o.source === "grab" && o.customer_name ? h("span", { class: "badge" }, o.customer_name) : null,
         o.is_edited ? h("span", { class: "badge badge-edited" }, "Diubah") : null,
-      ),
-      h("div", { class: "meta" },
-        h("span", { class: "time" }, "Masuk " + jam(o.confirmed_at || o.created_at)),
-        o.order_date && o.order_date !== App.today()
-          ? h("span", { class: "badge badge-pending" }, "Pesanan " + tglPendek(o.order_date))
-          : null,
-        o.grab_order_id ? h("span", { class: "grab-code" }, o.grab_order_id) : null,
-      ),
-      o.customer_name ? h("div", { class: "cust" }, o.customer_name) : null,
-      h("ul", {}, (o.items || []).map((it) =>
+        o.order_date && o.order_date !== App.today() ? h("span", { class: "badge badge-pending" }, tglSingkat(o.order_date)) : null),
+      h("ul", { class: "oc-items" }, (o.items || []).map((it) =>
         h("li", {},
-          h("span", { class: "item-qty" }, it.quantity + "× "),
-          it.menu_name,
-          it.variant_name ? h("span", { class: "variant" }, " — " + it.variant_name) : null,
-          it.note ? h("span", { class: "note" }, "Catatan: " + it.note) : null,
-        ))),
+          h("span", { class: "oc-qty num" }, it.quantity + "×"),
+          h("span", {}, it.menu_name,
+            it.variant_name ? h("span", { class: "variant" }, " · " + it.variant_name) : null,
+            it.note ? h("span", { class: "note" }, it.note) : null)))),
       o.status === "cancelled" && o.cancel_reason ? h("div", { class: "cancel-reason" }, "Alasan batal: " + o.cancel_reason) : null,
       extra,
-      actions.length ? h("div", { class: "actions" }, actions) : null,
+      actions.length ? h("div", { class: "oc-actions" }, actions) : null,
     );
   }
 
-  // printReceipt membuka struk di jendela baru dan langsung mencetaknya.
-  function printReceipt(o) {
-    const w = window.open("/struk/" + o.id + "?print=1", "struk", "width=420,height=640");
-    if (!w) location.href = "/struk/" + o.id + "?print=1";
-  }
+  const receiptBtn = (o) =>
+    h("button", { type: "button", class: "btn-light btn-small", onclick: () => Receipt.preview(o) }, icon("receipt"), "Struk");
 
   const CANCEL_REASONS = ["Pelanggan tidak jadi", "Salah input", "Menu habis"];
 
@@ -66,21 +61,23 @@ const Orders = (() => {
       const input = h("input", { id: "cancelReason", maxlength: "200", placeholder: "Tulis alasan singkat", autocomplete: "off" });
       const err = h("p", { class: "error-text", role: "alert" });
       const yes = h("button", { type: "submit", class: "btn-danger" }, "Batalkan Pesanan");
+      const dlg = h("dialog", { class: "dialog-sm" });
+      const close = modal(dlg, (v) => resolve(!!v));
 
       const frm = h("form", { method: "dialog" },
         h("h2", {}, "Batalkan pesanan " + noPesanan(o.queue_number) + "?"),
-        h("p", {}, "Pesanan akan hilang dari antrean dapur dan tidak dihitung sebagai pemasukan."),
+        h("p", { class: "muted" }, "Pesanan hilang dari antrean dapur dan tidak dihitung sebagai pemasukan."),
         h("div", { class: "field" },
           h("label", { for: "cancelReason" }, "Alasan"),
           h("div", { class: "chip-row" }, CANCEL_REASONS.map((r) =>
-            h("button", { type: "button", class: "btn-light btn-small", onclick: () => { input.value = r; input.focus(); } }, r))),
+            h("button", { type: "button", class: "chip", onclick: () => { input.value = r; input.focus(); } }, r))),
           input),
         err,
         h("div", { class: "dialog-actions" },
           h("button", { type: "button", class: "btn-light", onclick: () => close(false) }, "Kembali"),
           yes),
       );
-      const dlg = h("dialog", {}, frm);
+      dlg.append(frm);
 
       frm.addEventListener("submit", async (e) => {
         e.preventDefault();
@@ -95,13 +92,8 @@ const Orders = (() => {
           yes.disabled = false;
         }
       });
-
-      function close(v) { dlg.close(); dlg.remove(); resolve(v); }
-      dlg.addEventListener("cancel", (e) => { e.preventDefault(); close(false); });
-      document.body.append(dlg);
-      dlg.showModal();
     });
   }
 
-  return { card, sourceBadge, printReceipt, cancelDialog, STATUS_LABEL, SOURCE_LABEL };
+  return { card, who, kindBadge, statusBadge, receiptBtn, cancelDialog, STATUS_LABEL };
 })();

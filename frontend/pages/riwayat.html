@@ -3,54 +3,37 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Riwayat Pesanan · Kedai Mang Robin</title>
+<meta name="theme-color" content="#631411">
+<title>Riwayat Dapur · Nasi Goreng Mang Robin</title>
+<link rel="icon" href="/assets/logo.webp">
 <link rel="stylesheet" href="/assets/app.css">
 <script src="/assets/icons.js" defer></script>
 <script src="/assets/app.js" defer></script>
+<script src="/assets/receipt.js" defer></script>
 <script src="/assets/orders.js" defer></script>
 <script src="/assets/riwayat.js" defer></script>
 </head>
-<body data-role="kasir">
+<body data-role="auto">
+<div class="splash" id="splash" aria-hidden="true"><img src="/assets/logo.webp" alt="" width="112" height="112"><p>Nasi Goreng Mang Robin</p><span class="splash-bar"></span></div>
 <main>
-  <div class="page-title"><h1>Riwayat Pesanan</h1></div>
-
-  <form class="panel filter-bar" id="filters">
-    <div class="field">
-      <label for="q">Cari nomor pesanan atau Kode Grab</label>
-      <input id="q" type="search" placeholder="Contoh: 12 atau GF-123" autocomplete="off">
+  <div class="page-head">
+    <div class="titles"><h1>Riwayat</h1><p class="sub">Pesanan yang sudah dimasak dan yang dibatalkan, per tanggal</p></div>
+  </div>
+  <section class="panel">
+    <div class="filters">
+      <div class="field"><label for="date">Tanggal</label><input id="date" type="date"></div>
+      <label class="input-icon search-sm" for="q"><i data-icon="search"></i><input id="q" type="search" placeholder="Cari no, meja, nama, kode Grab" aria-label="Cari pesanan"></label>
     </div>
-    <div class="field">
-      <label for="date">Tanggal</label>
-      <input id="date" type="date">
-      <div class="hint">Kosongkan untuk mencari di semua tanggal.</div>
+  </section>
+  <div class="stats mt-1" id="stats"></div>
+  <section class="panel mt-1">
+    <div class="panel-head">
+      <h2><i data-icon="clock"></i>Daftar pesanan <span class="muted num" id="count"></span></h2>
     </div>
-    <div class="field">
-      <label for="source">Sumber</label>
-      <select id="source">
-        <option value="">Semua</option>
-        <option value="dine_in">Di Tempat</option>
-        <option value="grab">Grab</option>
-      </select>
-    </div>
-    <div class="field">
-      <label for="status">Status</label>
-      <select id="status">
-        <option value="">Semua</option>
-        <option value="pending">Menunggu</option>
-        <option value="cooking">Sedang Dimasak</option>
-        <option value="done">Selesai</option>
-        <option value="cancelled">Dibatalkan</option>
-      </select>
-    </div>
-    <div class="filter-actions">
-      <button type="submit"><i data-icon="search"></i>Cari</button>
-      <button type="button" class="btn-light" id="resetBtn">Hari ini</button>
-    </div>
-  </form>
-
-  <p class="muted" id="summary" aria-live="polite"></p>
-  <div class="order-grid" id="results"><p class="empty-state">Memuat…</p></div>
-  <div class="pager" id="pager"></div>
+    <div class="chip-row" id="statusChips" role="group" aria-label="Saring status"></div>
+    <div class="history-grid" id="list"><p class="empty-state">Memuat…</p></div>
+    <div class="load-more"><button type="button" class="btn-light hidden" id="moreBtn">Muat lebih banyak</button></div>
+  </section>
 </main>
 </body>
 </html>

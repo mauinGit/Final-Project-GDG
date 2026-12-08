@@ -3,19 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Struk · Kedai Mang Robin</title>
+<meta name="theme-color" content="#631411">
+<title>Struk · Nasi Goreng Mang Robin</title>
+<link rel="icon" href="/assets/logo.webp">
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/assets/struk.css">
 <script src="/assets/icons.js" defer></script>
 <script src="/assets/app.js" defer></script>
+<script src="/assets/receipt.js" defer></script>
 <script src="/assets/struk.js" defer></script>
 </head>
 <body class="receipt-page">
 <div class="receipt-tools no-print">
-  <button type="button" id="printBtn">Cetak Struk</button>
-  <button type="button" class="btn-light" id="closeBtn">Tutup</button>
+  <button type="button" id="printBtn"><i data-icon="printer"></i>Cetak</button>
+  <button type="button" class="btn-light hidden" id="btBtn"><i data-icon="bluetooth"></i>Cetak Bluetooth</button>
+  <button type="button" class="btn-ghost" id="closeBtn">Tutup</button>
 </div>
-<p class="receipt-hint no-print">Atur printer ke kertas 58 mm dan matikan header/footer di pengaturan cetak.</p>
-<div id="receipt" class="receipt"><p>Memuat struk…</p></div>
+<p class="receipt-hint no-print">Untuk printer biasa: pilih kertas 58 mm dan matikan header/footer di pengaturan cetak.</p>
+<div id="receipt"><p class="receipt-hint">Memuat struk…</p></div>
 </body>
 </html>

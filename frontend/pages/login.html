@@ -3,37 +3,61 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Masuk · Kedai Mang Robin</title>
+<meta name="theme-color" content="#631411">
+<title>Masuk · Nasi Goreng Mang Robin</title>
+<link rel="icon" href="/assets/logo.webp">
 <link rel="stylesheet" href="/assets/app.css">
 <script src="/assets/icons.js" defer></script>
 <script src="/assets/app.js" defer></script>
 <script src="/assets/login.js" defer></script>
 </head>
 <body>
-<div class="login-page">
-  <form class="login-card" id="loginForm" novalidate>
-    <span class="logo"><i data-icon="logo" class="logo-art"></i></span>
-    <h1>Kedai Mang Robin</h1>
-    <p class="sub">Masuk untuk mulai mencatat pesanan.</p>
-
-    <div class="field">
-      <label for="username">Username</label>
-      <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+<div class="splash" id="splash" aria-hidden="true"><img src="/assets/logo.webp" alt="" width="112" height="112"><p>Nasi Goreng Mang Robin</p><span class="splash-bar"></span></div>
+<div class="login">
+  <section class="login-hero" aria-label="Tentang aplikasi">
+    <div class="lh-top">
+      <div class="lh-brand"><img src="/assets/logo.webp" alt="" width="56" height="56"><span><b>Nasi Goreng Mang Robin</b><small>Lezat dan Nikmat</small></span></div>
+      <span class="lh-clock"><i data-icon="clock"></i><span id="today"></span> · <b id="clock" class="num"></b></span>
     </div>
-    <div class="field">
-      <label for="password">Kata sandi</label>
-      <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <div class="lh-center">
+      <img class="lh-logo" src="/assets/logo.webp" alt="Logo Nasi Goreng Mang Robin" width="300" height="300">
+      <div class="lh-copy">
+        <h1>Siap melayani<span>pelanggan hari ini?</span></h1>
+      </div>
     </div>
+    <p class="lh-foot">Indralaya, Ogan Ilir</p>
+  </section>
 
-    <label class="check">
-      <input type="checkbox" id="remember" checked>
-      Tetap masuk di perangkat ini
-    </label>
-    <p class="hint">Hilangkan centang jika memakai perangkat milik orang lain.</p>
+  <section class="login-side">
+    <form class="login-form" id="loginForm" novalidate>
+      <div class="login-mobile-brand"><img src="/assets/logo.webp" alt="" width="110" height="110"><b>Nasi Goreng Mang Robin</b><span class="lm-clock"><i data-icon="clock"></i><span id="todayM"></span> · <b id="clockM" class="num"></b></span></div>
+      <p class="lf-hello" id="hello">Selamat datang</p>
+      <h2>Masuk ke akun Anda</h2>
+      <p class="sub">Gunakan username dan kata sandi dari pemilik kedai. Kasir masuk ke halaman kasir, koki ke antrean dapur.</p>
 
-    <p class="error-text" id="loginError" role="alert"></p>
-    <button type="submit" class="btn-big" id="loginBtn">Masuk</button>
-  </form>
+      <div class="field">
+        <label for="username">Username</label>
+        <label class="input-icon"><i data-icon="user"></i>
+          <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="contoh: kasir" required>
+        </label>
+      </div>
+      <div class="field">
+        <label for="password">Kata sandi</label>
+        <div class="pw-wrap">
+          <label class="input-icon"><i data-icon="lock"></i>
+            <input id="password" name="password" type="password" autocomplete="current-password" placeholder="Masukkan kata sandi" required>
+          </label>
+          <button type="button" class="pw-toggle" id="pwToggle" aria-label="Tampilkan kata sandi"><i data-icon="eye"></i></button>
+        </div>
+      </div>
+
+      <label class="check"><input type="checkbox" id="remember" checked> Tetap masuk di perangkat ini</label>
+
+      <p class="error-text login-error" id="loginError" role="alert"></p>
+      <button type="submit" class="btn-big" id="loginBtn">Masuk <i data-icon="arrow"></i></button>
+      <p class="lf-help">Lupa kata sandi? Minta kasir mengatur ulang di halaman Akun.</p>
+    </form>
+  </section>
 </div>
 </body>
 </html>

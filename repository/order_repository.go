@@ -34,7 +34,7 @@ func NewOrderRepository(db *pgxpool.Pool) *OrderRepository {
 }
 
 const orderColumns = `id, queue_number, order_date::text, source, COALESCE(grab_order_id, ''),
-	COALESCE(customer_name, ''), status, COALESCE(cancel_reason, ''), is_edited, cashier_id,
+	COALESCE(table_number, ''), COALESCE(customer_name, ''), status, COALESCE(cancel_reason, ''), is_edited, cashier_id,
 	subtotal, discount, total, payment_method, amount_paid, change_amount,
 	confirmed_at, cooking_at, done_at, cancelled_at, created_at, updated_at`
 
@@ -42,7 +42,7 @@ func scanOrder(row pgx.Row) (*models.Order, error) {
 	var o models.Order
 	o.Items = []models.OrderItem{}
 	err := row.Scan(&o.ID, &o.QueueNumber, &o.OrderDate, &o.Source, &o.GrabOrderID,
-		&o.CustomerName, &o.Status, &o.CancelReason, &o.IsEdited, &o.CashierID,
+		&o.TableNumber, &o.CustomerName, &o.Status, &o.CancelReason, &o.IsEdited, &o.CashierID,
 		&o.Subtotal, &o.Discount, &o.Total, &o.PaymentMethod, &o.AmountPaid, &o.ChangeAmount,
 		&o.ConfirmedAt, &o.CookingAt, &o.DoneAt, &o.CancelledAt, &o.CreatedAt, &o.UpdatedAt)
 	if err != nil {
@@ -80,14 +80,14 @@ func (r *OrderRepository) Create(ctx context.Context, order *models.Order) (*mod
 		WITH today AS (SELECT (now() AT TIME ZONE 'Asia/Jakarta')::date AS d)
 		INSERT INTO orders
 		  (queue_number, order_date, source, grab_order_id, customer_name, status,
-		   subtotal, discount, total, payment_method, amount_paid, change_amount, cashier_id)
+		   subtotal, discount, total, payment_method, amount_paid, change_amount, cashier_id, table_number)
 		SELECT COALESCE((SELECT MAX(queue_number) FROM orders WHERE order_date = today.d), 0) + 1,
-		       today.d, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11
+		       today.d, $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12
 		FROM today
 		RETURNING `+orderColumns,
 		order.Source, nullable(order.GrabOrderID), nullable(order.CustomerName), order.Status,
 		order.Subtotal, order.Discount, order.Total,
-		order.PaymentMethod, order.AmountPaid, order.ChangeAmount, order.CashierID)
+		order.PaymentMethod, order.AmountPaid, order.ChangeAmount, order.CashierID, nullable(order.TableNumber))
 	saved, err := scanOrder(row)
 	if err != nil {
 		if isGrabCodeConflict(err) {
@@ -135,11 +135,13 @@ func (r *OrderRepository) Update(ctx context.Context, order *models.Order) (*mod
 	row := tx.QueryRow(ctx, `
 		UPDATE orders
 		SET customer_name = $2, grab_order_id = $3, subtotal = $4, discount = $5, total = $6,
-		    amount_paid = $7, change_amount = $8, is_edited = true, updated_at = now()
+		    amount_paid = $7, change_amount = $8, table_number = $9, payment_method = $10,
+		    is_edited = true, updated_at = now()
 		WHERE id = $1 AND status = 'pending'
 		RETURNING `+orderColumns,
 		order.ID, nullable(order.CustomerName), nullable(order.GrabOrderID),
-		order.Subtotal, order.Discount, order.Total, order.AmountPaid, order.ChangeAmount)
+		order.Subtotal, order.Discount, order.Total, order.AmountPaid, order.ChangeAmount,
+		nullable(order.TableNumber), order.PaymentMethod)
 	saved, err := scanOrder(row)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -237,8 +239,12 @@ func (r *OrderRepository) Undo(ctx context.Context, id int64, window time.Durati
 type OrderFilter struct {
 	Status string
 	Date   string
+	// From dan To (YYYY-MM-DD, inklusif) membatasi rentang tanggal pesanan.
+	From   string
+	To     string
 	Source string
-	// Search mencari nomor pesanan (mis. "12" atau "#012") atau Kode Pesanan Grab.
+	// Search mencari nomor pesanan (mis. "12" atau "#012"), Kode Pesanan Grab,
+	// nama pelanggan, atau nomor meja.
 	Search string
 	// Active hanya mengambil pesanan Menunggu dan Sedang Dimasak,
 	// diurutkan dari yang paling lama (FIFO) untuk antrean dapur.
@@ -268,18 +274,27 @@ func (r *OrderRepository) FindAll(ctx context.Context, f OrderFilter) ([]models.
 	if f.Date != "" {
 		add("order_date = $%d::date", f.Date)
 	}
+	if f.From != "" {
+		add("order_date >= $%d::date", f.From)
+	}
+	if f.To != "" {
+		add("order_date <= $%d::date", f.To)
+	}
 	if f.Source != "" {
 		add("source = $%d", f.Source)
 	}
 	if q := strings.TrimSpace(f.Search); q != "" {
+		// Teks dicocokkan dengan kode Grab dan nama pelanggan; nomor meja harus sama persis.
+		cond := fmt.Sprintf("UPPER(grab_order_id) LIKE $%d OR UPPER(customer_name) LIKE $%d OR UPPER(table_number) = UPPER($%d)", n, n, n+1)
+		args = append(args, likePattern(q), q)
+		n += 2
 		num := strings.TrimLeft(strings.TrimPrefix(q, "#"), "0")
 		if v, err := strconv.Atoi(num); err == nil && v > 0 && len(num) <= 5 {
-			where += fmt.Sprintf(" AND (queue_number = $%d OR UPPER(grab_order_id) LIKE $%d)", n, n+1)
-			args = append(args, v, likePattern(q))
-			n += 2
-		} else {
-			add("UPPER(grab_order_id) LIKE $%d", likePattern(q))
+			cond = fmt.Sprintf("queue_number = $%d OR ", n) + cond
+			args = append(args, v)
+			n++
 		}
+		where += " AND (" + cond + ")"
 	}
 	if f.Active {
 		where += " AND status IN ('pending', 'cooking')"

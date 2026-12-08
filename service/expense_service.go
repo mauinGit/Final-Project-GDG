@@ -40,6 +40,15 @@ type ExpenseInput struct {
 }
 
 // List mengambil pengeluaran satu bulan (month = YYYY-MM) atau satu hari (date = YYYY-MM-DD, default hari ini).
+// ListRange mengambil pengeluaran dari tanggal from sampai to (inklusif).
+func (s *ExpenseService) ListRange(ctx context.Context, from, to string) ([]models.Expense, error) {
+	f, t, err := parseRange(from, to)
+	if err != nil {
+		return nil, err
+	}
+	return s.repo.List(ctx, f, t)
+}
+
 func (s *ExpenseService) List(ctx context.Context, date, month string) ([]models.Expense, error) {
 	if month != "" {
 		from, to, err := parseMonth(month)

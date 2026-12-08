@@ -1,77 +1,86 @@
 "use strict";
 
+/* Riwayat dapur: pesanan per tanggal (tanpa nominal uang). Bisa dibuka koki dan kasir. */
 document.addEventListener("DOMContentLoaded", () => {
-  const { $, h, api, rp, today, tanggal } = App;
+  const { $, h, api, jam, icon, today, toast } = App;
+  const LIMIT = 24;
+  const STATUS = [["done", "Selesai"], ["cancelled", "Dibatalkan"], ["", "Semua"]];
+  let status = "done";
   let page = 1;
+  let timer = null;
 
-  function resetFilters() {
-    $("#q").value = "";
-    $("#date").value = today();
-    $("#source").value = "";
-    $("#status").value = "";
+  $("#date").value = today();
+  $("#date").max = today();
+
+  $("#statusChips").replaceChildren(...STATUS.map(([v, label]) =>
+    h("button", { type: "button", class: "chip", "aria-pressed": String(v === status), onclick: () => { status = v; paintChips(); load(); } }, label)));
+  const paintChips = () =>
+    [...$("#statusChips").children].forEach((b, i) => b.setAttribute("aria-pressed", String(STATUS[i][0] === status)));
+
+  const minutes = (a, b) => Math.max(0, Math.round((new Date(b) - new Date(a)) / 60000));
+
+  // Waktu proses: kapan mulai dimasak, kapan selesai, dan berapa lama.
+  function timeline(o) {
+    if (o.status === "done" && o.cooking_at && o.done_at) {
+      return h("div", { class: "oc-timeline" }, icon("clock"),
+        "Masak " + jam(o.cooking_at) + " · Selesai " + jam(o.done_at) + " · " + minutes(o.cooking_at, o.done_at) + " menit");
+    }
+    return null;
   }
 
-  async function load() {
-    const params = new URLSearchParams({ page, limit: 24 });
-    for (const k of ["q", "date", "source", "status"]) {
-      const v = $("#" + k).value.trim();
-      if (v) params.set(k, v);
-    }
-    const box = $("#results");
+  const stat = (cls, ic, k, v, d) =>
+    h("div", { class: "stat " + cls }, h("span", { class: "s-icon" }, icon(ic)),
+      h("span", { class: "s-text" }, h("div", { class: "k" }, k), h("div", { class: "v num" }, v), d ? h("div", { class: "d" }, d) : null));
+
+  async function loadStats(date) {
     try {
-      const res = await api("/api/orders?" + params);
-      const orders = res.data || [];
-      const date = $("#date").value;
-      $("#summary").textContent = res.meta.total_items
-        ? `${res.meta.total_items} pesanan` + (date ? " pada " + tanggal(date + "T12:00:00+07:00") : " di semua tanggal")
-        : "";
-      if (!orders.length) {
-        box.replaceChildren(h("p", { class: "empty-state" }, "Tidak ada pesanan yang cocok."));
-      } else {
-        box.replaceChildren(...orders.map((o) => {
-          const actions = [h("button", { type: "button", class: "btn-light btn-small", onclick: () => Orders.printReceipt(o) }, App.icon("printer"), "Cetak Ulang Struk")];
-          if (o.status === "pending") {
-            actions.push(h("button", { type: "button", class: "btn-danger btn-small", onclick: () => cancel(o) }, App.icon("close"), "Batalkan"));
-          }
-          return Orders.card(o, actions, h("div", { class: "total-line" },
-            h("span", { class: "num" }, "Total " + rp(o.total)),
-            o.source === "grab" ? null : h("span", { class: "muted num" }, " · Tunai " + rp(o.amount_paid)),
-            date ? null : h("span", { class: "muted" }, " · " + o.order_date)));
-        }));
+      const done = [];
+      for (let p = 1; p <= 5; p++) {
+        const r = await api(`/api/orders?status=done&date=${date}&limit=100&page=${p}`);
+        done.push(...(r.data || []));
+        if (p >= r.meta.total_pages) break;
       }
-      renderPager(res.meta);
+      const cancelled = await api(`/api/orders?status=cancelled&date=${date}&limit=1`);
+      const portions = done.reduce((n, o) => n + (o.items || []).reduce((m, it) => m + it.quantity, 0), 0);
+      const times = done.filter((o) => o.cooking_at && o.done_at).map((o) => minutes(o.cooking_at, o.done_at));
+      const avg = times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : 0;
+      $("#stats").replaceChildren(
+        stat("income", "check", "Selesai dimasak", done.length, "pesanan"),
+        stat("profit", "makanan", "Porsi dimasak", portions, "item"),
+        stat("", "clock", "Rata-rata masak", times.length ? avg + " menit" : "–", "dari mulai sampai selesai"),
+        stat("expense", "close", "Dibatalkan", cancelled.meta.total_items, "pesanan"));
     } catch (e) {
-      box.replaceChildren(h("p", { class: "empty-state" }, e.message));
+      $("#stats").replaceChildren();
     }
   }
 
-  function renderPager(meta) {
-    const pager = $("#pager");
-    if (meta.total_pages <= 1) {
-      pager.replaceChildren();
-      return;
+  async function load(more = false) {
+    page = more ? page + 1 : 1;
+    const date = $("#date").value || today();
+    const q = $("#q").value.trim();
+    const params = new URLSearchParams({ date, page, limit: LIMIT });
+    if (status) params.set("status", status);
+    if (q) params.set("q", q);
+    if (!more) loadStats(date);
+    try {
+      const r = await api("/api/orders?" + params);
+      const cards = (r.data || []).map((o) => Orders.card(o, [], timeline(o)));
+      if (!more) {
+        $("#list").replaceChildren(...(cards.length ? cards : [h("p", { class: "empty-state" },
+          q ? "Tidak ada pesanan yang cocok dengan “" + q + "”." : "Belum ada pesanan di tanggal ini.")]));
+      } else {
+        $("#list").append(...cards);
+      }
+      $("#count").textContent = "(" + r.meta.total_items + ")";
+      $("#moreBtn").classList.toggle("hidden", r.meta.page >= r.meta.total_pages);
+    } catch (e) {
+      toast(e.message, "error");
     }
-    pager.replaceChildren(
-      h("button", { type: "button", class: "btn-light", disabled: page <= 1, onclick: () => { page--; load(); } }, "‹ Sebelumnya"),
-      h("span", {}, `Halaman ${meta.page} dari ${meta.total_pages}`),
-      h("button", { type: "button", class: "btn-light", disabled: page >= meta.total_pages, onclick: () => { page++; load(); } }, "Berikutnya ›"),
-    );
+    App.ready();
   }
 
-  async function cancel(o) {
-    if (await Orders.cancelDialog(o)) load();
-  }
-
-  $("#filters").addEventListener("submit", (e) => {
-    e.preventDefault();
-    page = 1;
-    load();
-  });
-  for (const id of ["#date", "#source", "#status"]) {
-    $(id).addEventListener("change", () => { page = 1; load(); });
-  }
-  $("#resetBtn").addEventListener("click", () => { resetFilters(); page = 1; load(); });
-
-  resetFilters();
+  $("#date").addEventListener("change", () => load());
+  $("#q").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(load, 300); });
+  $("#moreBtn").addEventListener("click", () => load(true));
   load();
 });

@@ -3,22 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kelola Menu · Kedai Mang Robin</title>
+<meta name="theme-color" content="#631411">
+<title>Kelola Menu · Nasi Goreng Mang Robin</title>
+<link rel="icon" href="/assets/logo.webp">
 <link rel="stylesheet" href="/assets/app.css">
 <script src="/assets/icons.js" defer></script>
 <script src="/assets/app.js" defer></script>
 <script src="/assets/menu.js" defer></script>
 </head>
 <body data-role="kasir">
+<div class="splash" id="splash" aria-hidden="true"><img src="/assets/logo.webp" alt="" width="112" height="112"><p>Nasi Goreng Mang Robin</p><span class="splash-bar"></span></div>
 <main>
-  <div class="page-title">
-    <h1>Kelola Menu</h1>
-    <span class="spacer"></span>
-    <button type="button" id="addCategory"><i data-icon="plus"></i>Tambah Kategori</button>
+  <div class="page-head">
+    <div class="titles"><h1>Kelola Menu</h1><p class="sub">Atur menu, harga, foto, dan ketersediaan</p></div>
+    <button type="button" class="btn-light" id="catBtn"><i data-icon="menu"></i>Kategori</button>
+    <button type="button" id="addBtn"><i data-icon="plus"></i>Tambah Menu</button>
   </div>
-  <p class="muted">Ketuk foto untuk mengganti gambar menu. Menu yang dimatikan tidak bisa dipilih di halaman pesanan, tetapi tetap tersimpan. Nyalakan lagi kapan saja.</p>
-
-  <div id="menuList"><p class="empty-state">Memuat menu…</p></div>
+  <div class="pos-tools">
+    <label class="input-icon" for="q"><i data-icon="search"></i><input id="q" type="search" placeholder="Cari menu…" autocomplete="off" aria-label="Cari menu"></label>
+  </div>
+  <div class="cat-tabs" id="catChips" role="group" aria-label="Saring kategori"></div>
+  <div class="mm-grid" id="menuGrid"><p class="empty-state">Memuat menu…</p></div>
 </main>
 </body>
 </html>

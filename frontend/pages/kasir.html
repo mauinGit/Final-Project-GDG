@@ -3,23 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pesanan Baru · Kedai Mang Robin</title>
+<meta name="theme-color" content="#631411">
+<title>Kasir · Nasi Goreng Mang Robin</title>
+<link rel="icon" href="/assets/logo.webp">
 <link rel="stylesheet" href="/assets/app.css">
 <script src="/assets/icons.js" defer></script>
 <script src="/assets/app.js" defer></script>
-<script src="/assets/orders.js" defer></script>
+<script src="/assets/receipt.js" defer></script>
 <script src="/assets/kasir.js" defer></script>
 </head>
 <body data-role="kasir">
+<div class="splash" id="splash" aria-hidden="true"><img src="/assets/logo.webp" alt="" width="112" height="112"><p>Nasi Goreng Mang Robin</p><span class="splash-bar"></span></div>
 <main>
-  <section class="panel stats-panel" aria-label="Ringkasan hari ini">
-    <div class="stats" id="stats"></div>
-  </section>
-
-  <div class="order-layout">
-    <section>
-      <div class="page-title"><h1 id="pageTitle">Pesanan Baru</h1></div>
-      <div class="menu-tools">
+  <div class="page-head pos-head">
+    <div class="titles"><h1 id="pageTitle">Kasir</h1><p class="sub">Pilih menu untuk memulai pesanan</p></div>
+    <div id="queueSlot"></div>
+  </div>
+  <div class="pos">
+    <section aria-label="Daftar menu">
+      <div class="pos-tools">
         <label class="input-icon" for="menuSearch"><i data-icon="search"></i>
           <input id="menuSearch" type="search" placeholder="Cari menu…" autocomplete="off" aria-label="Cari menu">
         </label>
@@ -28,76 +30,63 @@
       <div class="menu-grid" id="menuGrid"><p class="empty-state">Memuat menu…</p></div>
     </section>
 
-    <aside class="panel cart" id="cart" aria-label="Ringkasan pesanan">
+    <aside class="panel cart" id="cart" aria-label="Pesanan">
       <div class="cart-head">
-        <h2>Pesanan</h2>
-        <span class="count-pill" id="cartCount">0</span>
+        <h2><i data-icon="receipt"></i>Pesanan</h2>
+        <span class="count num" id="cartCount">0</span>
+        <button type="button" class="btn-ghost btn-small clear" id="clearBtn">Hapus semua</button>
       </div>
-      <div class="mode-switch" id="modeSwitch" role="group" aria-label="Jenis pesanan">
-        <button type="button" data-mode="dine_in" aria-pressed="true">Di Tempat</button>
-        <button type="button" data-mode="grab" aria-pressed="false">Pesanan Grab</button>
-      </div>
-
-      <div class="edit-banner hidden" id="editBanner">
-        <span id="editLabel"></span>
-        <button type="button" class="btn-small" id="cancelEdit">Batal ubah</button>
-      </div>
-
-      <div id="cartLines"></div>
-
-      <div class="field grab-only hidden">
-        <label for="grabCode">Kode Pesanan Grab <span class="req">(wajib)</span></label>
-        <input id="grabCode" maxlength="50" placeholder="Contoh: GF-123" autocomplete="off" autocapitalize="characters">
-      </div>
-
-      <div class="field">
-        <label for="customer">Nama pelanggan / nomor meja <span class="muted">(boleh kosong)</span></label>
-        <input id="customer" maxlength="100" placeholder="Contoh: Budi / Meja 3" autocomplete="off">
-      </div>
-
-      <div class="sum-row total"><span>Total</span><span class="num" id="total">Rp0</span></div>
-
-      <div class="grab-only hidden">
-        <div class="field">
-          <label for="grabTotal">Total di aplikasi Grab (Rp) <span class="muted">(isi jika berbeda)</span></label>
-          <input id="grabTotal" type="number" inputmode="numeric" min="0" placeholder="Sama dengan total di atas">
+      <div class="cart-body">
+        <div class="edit-banner hidden" id="editBanner">
+          <span id="editLabel"></span>
+          <button type="button" class="btn-light btn-small" id="cancelEdit">Batal ubah</button>
         </div>
-      </div>
 
-      <div class="cash-only">
-        <div class="field">
-          <label for="paid">Uang diterima (Rp)</label>
-          <input id="paid" type="number" inputmode="numeric" min="0" placeholder="0">
+        <div class="cart-section">
+          <div class="seg" id="typeSwitch" role="group" aria-label="Jenis pesanan">
+            <button type="button" data-type="dine_in" aria-pressed="true"><i data-icon="table"></i>Makan di tempat</button>
+            <button type="button" data-type="takeaway" aria-pressed="false"><i data-icon="bag"></i>Bawa pulang</button>
+          </div>
+          <div class="field dine-only">
+            <label for="tableNo">Nomor meja <span class="req">*</span></label>
+            <input id="tableNo" maxlength="10" placeholder="Contoh: 5" autocomplete="off" inputmode="text" autocapitalize="characters">
+          </div>
+          <div class="take-only hidden">
+            <div class="field">
+              <label for="customer">Nama pelanggan <span class="req" id="nameReq">*</span></label>
+              <input id="customer" maxlength="100" placeholder="Contoh: Budi" autocomplete="off">
+            </div>
+            <label class="check my-sm"><input type="checkbox" id="isGrab"> Pesanan lewat Grab</label>
+            <div class="grab-only hidden">
+              <div class="field">
+                <label for="grabCode">Kode pesanan Grab <span class="req">*</span></label>
+                <input id="grabCode" maxlength="50" placeholder="Contoh: GF-123" autocomplete="off" autocapitalize="characters">
+              </div>
+              <div class="field">
+                <label for="grabTotal">Total di aplikasi Grab <span class="muted">(isi jika berbeda)</span></label>
+                <input id="grabTotal" type="number" inputmode="numeric" min="0" placeholder="Sama dengan total">
+              </div>
+            </div>
+          </div>
         </div>
-        <div class="quick-cash" id="quickCash">
-          <button type="button" data-cash="exact">Uang pas</button>
-          <button type="button" data-cash="20000">20.000</button>
-          <button type="button" data-cash="50000">50.000</button>
-          <button type="button" data-cash="100000">100.000</button>
-        </div>
-        <div class="sum-row" id="changeRow"></div>
-      </div>
 
-      <p class="error-text" id="cartError" role="alert"></p>
-      <button type="button" class="btn-big" id="confirmBtn" disabled>Konfirmasi Pesanan</button>
-      <button type="button" class="btn-light" id="clearBtn"><i data-icon="trash"></i>Kosongkan</button>
+        <div class="cart-lines" id="cartLines"></div>
+      </div>
+      <div class="cart-foot">
+        <div class="sum-row total"><span>Total</span><span class="num" id="total">Rp 0</span></div>
+        <div class="seg cash-only" id="paySwitch" role="group" aria-label="Metode pembayaran">
+          <button type="button" data-pay="cash" aria-pressed="true"><i data-icon="cash"></i>Tunai</button>
+          <button type="button" data-pay="qris" aria-pressed="false"><i data-icon="qris"></i>QRIS</button>
+        </div>
+        <p class="error-text" id="cartError" role="alert"></p>
+        <button type="button" class="btn-big" id="payBtn" disabled>Bayar</button>
+      </div>
     </aside>
   </div>
-
   <button type="button" class="cart-fab" id="cartFab">
-    <span class="fab-left"><i data-icon="bag"></i><span>Lihat pesanan</span><span class="count-pill" id="fabCount">0</span></span>
-    <span class="num" id="fabTotal">Rp0</span>
+    <span><i data-icon="receipt"></i> Lihat pesanan <span class="count num" id="fabCount">0</span></span>
+    <b class="num" id="fabTotal">Rp 0</b>
   </button>
-
-  <section class="panel">
-    <h2>Pesanan Aktif <span class="muted small">(belum selesai)</span></h2>
-    <div class="order-grid" id="activeOrders"><p class="muted">Memuat…</p></div>
-  </section>
-
-  <section class="panel">
-    <h2>Selesai Hari Ini <span class="muted small">(siap diantar)</span></h2>
-    <div class="order-grid compact" id="doneOrders"><p class="muted">Memuat…</p></div>
-  </section>
 </main>
 </body>
 </html>

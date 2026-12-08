@@ -48,8 +48,11 @@ type DaySummary struct {
 	Income       int    `json:"income"`
 	IncomeDineIn int    `json:"income_dine_in"`
 	IncomeGrab   int    `json:"income_grab"`
-	Expenses     int    `json:"expenses"`
-	Profit       int    `json:"profit"`
+	// Pemasukan per metode pembayaran. Data lama "non_cash" tidak masuk ke salah satunya.
+	IncomeCash int `json:"income_cash"`
+	IncomeQRIS int `json:"income_qris"`
+	Expenses   int `json:"expenses"`
+	Profit     int `json:"profit"`
 }
 
 // Add menjumlahkan rekap hari lain ke total.
@@ -60,6 +63,8 @@ func (s *DaySummary) Add(o DaySummary) {
 	s.Income += o.Income
 	s.IncomeDineIn += o.IncomeDineIn
 	s.IncomeGrab += o.IncomeGrab
+	s.IncomeCash += o.IncomeCash
+	s.IncomeQRIS += o.IncomeQRIS
 	s.Expenses += o.Expenses
 	s.Profit += o.Profit
 }
@@ -67,6 +72,17 @@ func (s *DaySummary) Add(o DaySummary) {
 // DailyReport adalah rekap harian (FR-52, FR-54).
 type DailyReport struct {
 	DaySummary
+	CancelledOrders    int            `json:"cancelled_orders"`
+	ExpensesByCategory map[string]int `json:"expenses_by_category"`
+	TopItems           []TopItem      `json:"top_items"`
+}
+
+// RangeReport adalah rekap rentang tanggal untuk halaman Laporan.
+type RangeReport struct {
+	From               string         `json:"from"`
+	To                 string         `json:"to"`
+	Days               []DaySummary   `json:"days"`
+	Total              DaySummary     `json:"total"`
 	CancelledOrders    int            `json:"cancelled_orders"`
 	ExpensesByCategory map[string]int `json:"expenses_by_category"`
 	TopItems           []TopItem      `json:"top_items"`

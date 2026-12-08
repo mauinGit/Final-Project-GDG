@@ -1,10 +1,8 @@
 "use strict";
 
 document.addEventListener("DOMContentLoaded", async () => {
-  const { $, h, api, toast, me, poll, today } = App;
-  const queueBox = $("#queue");
-  const doneBox = $("#doneList");
-  const UNDO_MS = 60 * 1000; // sama dengan batas di server (FR-17)
+  const { $, h, api, toast, me, icon, Sound, Queue } = App;
+  const UNDO_MS = 60 * 1000; // sama dengan batas di server
   const HIGHLIGHT_MS = 20 * 1000;
 
   let role = "";
@@ -14,59 +12,24 @@ document.addEventListener("DOMContentLoaded", async () => {
     /* api() sudah mengarahkan ke /login bila sesi habis */
   }
   const isKoki = role === "koki";
-  if (!isKoki) {
-    $("#readOnlyNote").classList.remove("hidden");
-  }
-
-  /* ---------------- bunyi pesanan baru (FR-19) ---------------- */
-
-  // Browser hanya mengizinkan suara setelah layar disentuh sekali.
-  let audio = null;
-  const soundBtn = $("#soundBtn");
-
-  function enableSound() {
-    try {
-      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-      audio.resume();
-    } catch (e) {
-      audio = null;
-    }
-    refreshSoundBtn();
-  }
-
-  function refreshSoundBtn() {
-    soundBtn.classList.toggle("hidden", !!audio && audio.state === "running");
-  }
-
-  function beep() {
-    if (!audio || audio.state !== "running") return;
-    const t = audio.currentTime;
-    // Dua nada pendek "ding-dong" yang jelas terdengar di dapur.
-    [[880, 0], [660, 0.28]].forEach(([freq, at]) => {
-      const osc = audio.createOscillator();
-      const gain = audio.createGain();
-      osc.type = "sine";
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.0001, t + at);
-      gain.gain.exponentialRampToValueAtTime(0.6, t + at + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.25);
-      osc.connect(gain).connect(audio.destination);
-      osc.start(t + at);
-      osc.stop(t + at + 0.26);
-    });
-  }
-
   if (isKoki) {
-    soundBtn.classList.remove("hidden");
-    soundBtn.addEventListener("click", () => { enableSound(); beep(); toast("Bunyi pesanan baru menyala", "ok"); });
-    document.addEventListener("pointerdown", enableSound, { once: true });
+    // Koki cukup melihat Menunggu dan Sedang dimasak. Pesanan selesai ada di Riwayat,
+    // dan kolom "Siap diambil" menjadi urusan kasir.
+    $(".lane-done").remove();
+    $(".board").classList.add("board-2");
+    $("#dapurSub").textContent = "Pesanan masuk otomatis. Tekan Mulai masak, lalu Selesai bila makanan siap diambil.";
+  } else {
+    $("#dapurSub").textContent = "Status diubah oleh koki. Kolom Siap diambil berisi pesanan yang bisa diserahkan ke pelanggan.";
   }
 
-  /* ---------------- antrean ---------------- */
+  // Tombol bunyi: browser butuh satu sentuhan sebelum boleh berbunyi.
+  const soundBtn = $("#soundBtn");
+  const paintSound = (on) => soundBtn.replaceChildren(icon(on ? "bell" : "bell-off"), on ? "Bunyi aktif" : "Bunyi mati");
+  paintSound(Sound.on);
+  Sound.onChange(paintSound);
+  soundBtn.addEventListener("click", () => Sound.toggle());
 
-  // seen: ID pesanan yang sudah pernah tampil; fresh: ID -> kapan mulai disorot.
-  let seen = null;
-  const fresh = new Map();
+  /* ---------------- aksi ---------------- */
 
   async function act(btn, path, body) {
     btn.disabled = true;
@@ -75,85 +38,90 @@ document.addEventListener("DOMContentLoaded", async () => {
     } catch (e) {
       toast(e.message, "error");
     }
-    await load();
+    await Queue.refresh();
   }
 
   const withinUndo = (iso) => iso && Date.now() - new Date(iso).getTime() < UNDO_MS;
 
   function undoButton(o) {
-    const b = h("button", { type: "button", class: "btn-light btn-small" }, App.icon("undo"), "Batalkan langkah");
+    const b = h("button", { type: "button", class: "btn-light btn-small" }, icon("undo"), "Batalkan langkah");
     b.addEventListener("click", () => act(b, `/api/orders/${o.id}/undo`));
     return b;
   }
 
   function actionsFor(o) {
-    if (!isKoki) return [];
     const out = [];
-    if (o.status === "pending") {
-      const b = h("button", { type: "button", class: "btn-big" }, "Mulai Masak");
-      b.addEventListener("click", () => act(b, `/api/orders/${o.id}/status`, { status: "cooking" }));
-      out.push(b);
-    } else if (o.status === "cooking") {
-      if (withinUndo(o.cooking_at)) out.push(undoButton(o));
-      const b = h("button", { type: "button", class: "btn-big btn-done" }, "Selesai");
-      b.addEventListener("click", () => act(b, `/api/orders/${o.id}/status`, { status: "done" }));
-      out.push(b);
-    } else if (o.status === "done" && withinUndo(o.done_at)) {
-      out.push(undoButton(o));
+    if (isKoki) {
+      if (o.status === "pending") {
+        const b = h("button", { type: "button", class: "btn-big" }, "Mulai masak");
+        b.addEventListener("click", () => act(b, `/api/orders/${o.id}/status`, { status: "cooking" }));
+        out.push(b);
+      } else if (o.status === "cooking") {
+        if (withinUndo(o.cooking_at)) out.push(undoButton(o));
+        const b = h("button", { type: "button", class: "btn-big btn-green" }, icon("check"), "Selesai");
+        b.addEventListener("click", () => act(b, `/api/orders/${o.id}/status`, { status: "done" }));
+        out.push(b);
+      } else if (o.status === "done" && withinUndo(o.done_at)) {
+        out.push(undoButton(o));
+      }
+      return out;
     }
+    // Kasir: lihat struk; ubah atau batalkan selama masih menunggu.
+    if (o.status === "pending") {
+      out.push(
+        h("a", { class: "btn btn-light btn-small", href: "/kasir?edit=" + o.id }, icon("edit"), "Ubah"),
+        h("button", { type: "button", class: "btn-light btn-small", onclick: async () => { if (await Orders.cancelDialog(o)) Queue.refresh(); } }, icon("close"), "Batalkan"));
+    }
+    out.push(Orders.receiptBtn(o));
     return out;
   }
 
+  /* ---------------- papan antrean ---------------- */
+
+  let seen = null;
+  const fresh = new Map(); // ID -> kapan mulai disorot
   let lastKey = "";
-  async function load() {
-    try {
-      // active=1: hanya Menunggu & Sedang Dimasak, urut dari yang paling lama (FIFO).
-      const [active, done] = await Promise.all([
-        api("/api/orders?active=1&limit=100"),
-        api(`/api/orders?status=done&date=${today()}&limit=30`),
-      ]);
-      const orders = active.data || [];
 
-      const now = Date.now();
-      let hasNew = false;
-      if (seen === null) {
-        seen = new Set(orders.map((o) => o.id));
-      } else {
-        for (const o of orders) {
-          if (!seen.has(o.id)) {
-            seen.add(o.id);
-            fresh.set(o.id, now);
-            hasNew = true;
-          }
-        }
-      }
-      for (const [id, at] of fresh) if (now - at > HIGHLIGHT_MS) fresh.delete(id);
-      if (hasNew) beep();
-
-      const doneOrders = done.data || [];
-      // Render ulang hanya bila ada yang berubah, supaya ketukan koki tidak hilang
-      // di tengah polling dan animasi "BARU" tidak berulang.
-      const key = JSON.stringify([orders, doneOrders, [...fresh.keys()],
-        [...orders, ...doneOrders].map((o) => withinUndo(o.cooking_at) + ":" + withinUndo(o.done_at))]);
-      if (key === lastKey) return;
-      lastKey = key;
-
-      $("#queueInfo").textContent = orders.length + " pesanan";
-      $("#queueInfo").classList.toggle("hidden", !orders.length);
-      if (!orders.length) {
-        queueBox.replaceChildren(h("p", { class: "empty-state" }, "Belum ada pesanan. Pesanan baru akan muncul otomatis."));
-      } else {
-        queueBox.replaceChildren(...orders.map((o) =>
-          Orders.card(o, actionsFor(o), fresh.has(o.id) ? h("div", { class: "new-flag" }, "BARU") : null, fresh.has(o.id) ? "is-new" : "")));
-      }
-
-      doneBox.replaceChildren(...(doneOrders.length
-        ? doneOrders.map((o) => Orders.card(o, actionsFor(o)))
-        : [h("p", { class: "muted" }, "Belum ada pesanan selesai hari ini.")]));
-    } catch (e) {
-      // Pesan koneksi sudah tampil di banner; kartu yang ada dibiarkan.
+  function fill(box, countEl, orders, emptyText) {
+    countEl.textContent = orders.length;
+    if (!orders.length) {
+      box.replaceChildren(h("p", { class: "empty-state" }, emptyText));
+      return;
     }
+    box.replaceChildren(...orders.map((o) =>
+      Orders.card(o, actionsFor(o), fresh.has(o.id) ? h("span", { class: "new-flag" }, "BARU") : null, fresh.has(o.id) ? "is-new" : "")));
   }
 
-  poll(load, 2000);
+  function render(s) {
+    const now = Date.now();
+    if (seen === null) seen = new Set(s.active.map((o) => o.id));
+    for (const o of s.active) {
+      if (!seen.has(o.id)) { seen.add(o.id); fresh.set(o.id, now); }
+    }
+    for (const [id, at] of fresh) if (now - at > HIGHLIGHT_MS) fresh.delete(id);
+
+    // Gambar ulang hanya bila ada yang berubah, supaya ketukan tidak hilang di tengah pembaruan.
+    const key = JSON.stringify([s.active, s.doneList, [...fresh.keys()],
+      [...s.active, ...s.doneList].map((o) => withinUndo(o.cooking_at) + ":" + withinUndo(o.done_at))]);
+    if (key === lastKey) return;
+    lastKey = key;
+
+    fill($("#lanePending"), $("#nPending"), s.active.filter((o) => o.status === "pending"), "Belum ada pesanan baru.");
+    const cooking = s.active.filter((o) => o.status === "cooking");
+    if (isKoki) {
+      // Pesanan yang baru ditandai selesai tetap tampil 60 detik agar salah tekan bisa dibatalkan.
+      const justDone = s.doneList.filter((o) => withinUndo(o.done_at));
+      fill($("#laneCooking"), $("#nCooking"), [...cooking, ...justDone], "Tidak ada yang sedang dimasak.");
+      $("#nCooking").textContent = cooking.length;
+    } else {
+      fill($("#laneCooking"), $("#nCooking"), cooking, "Tidak ada yang sedang dimasak.");
+      const done = [...s.doneList].sort((a, b) => new Date(b.done_at || 0) - new Date(a.done_at || 0));
+      fill($("#laneDone"), $("#nDone"), done, "Belum ada pesanan yang siap diambil.");
+    }
+    App.ready();
+  }
+
+  // Di halaman ini antrean dipantau lebih sering (2 detik).
+  Queue.start(2000);
+  Queue.subscribe((s) => { if (s.loaded) render(s); });
 });

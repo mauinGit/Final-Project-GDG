@@ -34,7 +34,9 @@ func (r *ReportRepository) Days(ctx context.Context, from, to time.Time) ([]mode
 			       COUNT(*) FILTER (WHERE source = 'grab')     AS n_grab,
 			       SUM(total)                                  AS inc,
 			       SUM(total) FILTER (WHERE source = 'dine_in') AS inc_dine,
-			       SUM(total) FILTER (WHERE source = 'grab')    AS inc_grab
+			       SUM(total) FILTER (WHERE source = 'grab')    AS inc_grab,
+			       SUM(total) FILTER (WHERE payment_method = 'cash') AS inc_cash,
+			       SUM(total) FILTER (WHERE payment_method = 'qris') AS inc_qris
 			FROM orders
 			WHERE order_date BETWEEN $1::date AND $2::date AND status <> 'cancelled'
 			GROUP BY order_date
@@ -48,6 +50,7 @@ func (r *ReportRepository) Days(ctx context.Context, from, to time.Time) ([]mode
 		SELECT days.d::text,
 		       COALESCE(o.n, 0), COALESCE(o.n_dine, 0), COALESCE(o.n_grab, 0),
 		       COALESCE(o.inc, 0), COALESCE(o.inc_dine, 0), COALESCE(o.inc_grab, 0),
+		       COALESCE(o.inc_cash, 0), COALESCE(o.inc_qris, 0),
 		       COALESCE(e.amt, 0)
 		FROM days
 		LEFT JOIN o ON o.d = days.d
@@ -63,7 +66,7 @@ func (r *ReportRepository) Days(ctx context.Context, from, to time.Time) ([]mode
 	for rows.Next() {
 		var s models.DaySummary
 		if err := rows.Scan(&s.Date, &s.Orders, &s.OrdersDineIn, &s.OrdersGrab,
-			&s.Income, &s.IncomeDineIn, &s.IncomeGrab, &s.Expenses); err != nil {
+			&s.Income, &s.IncomeDineIn, &s.IncomeGrab, &s.IncomeCash, &s.IncomeQRIS, &s.Expenses); err != nil {
 			return nil, err
 		}
 		s.Profit = s.Income - s.Expenses

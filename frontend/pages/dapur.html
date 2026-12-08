@@ -3,28 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Antrean Dapur · Kedai Mang Robin</title>
+<meta name="theme-color" content="#631411">
+<title>Antrean Dapur · Nasi Goreng Mang Robin</title>
+<link rel="icon" href="/assets/logo.webp">
 <link rel="stylesheet" href="/assets/app.css">
 <script src="/assets/icons.js" defer></script>
 <script src="/assets/app.js" defer></script>
+<script src="/assets/receipt.js" defer></script>
 <script src="/assets/orders.js" defer></script>
 <script src="/assets/dapur.js" defer></script>
 </head>
 <body data-role="auto">
-<main class="kitchen">
-  <div class="page-title">
-    <h1>Antrean Dapur</h1>
-    <span class="count-pill" id="queueInfo"></span>
-    <span class="spacer"></span>
-    <button type="button" class="btn-light hidden" id="soundBtn"><i data-icon="bell"></i>Nyalakan bunyi</button>
+<div class="splash" id="splash" aria-hidden="true"><img src="/assets/logo.webp" alt="" width="112" height="112"><p>Nasi Goreng Mang Robin</p><span class="splash-bar"></span></div>
+<main>
+  <div class="page-head">
+    <div class="titles"><h1>Antrean Dapur</h1><p class="sub" id="dapurSub">Pesanan masuk otomatis. Bunyi terdengar saat ada pesanan baru dan saat pesanan selesai.</p></div>
+    <button type="button" class="btn-light" id="soundBtn"></button>
   </div>
-  <p class="muted hidden" id="readOnlyNote">Tampilan ini hanya untuk memantau. Status pesanan diubah oleh Koki di tablet dapur.</p>
-  <div class="order-grid" id="queue"><p class="empty-state">Memuat antrean…</p></div>
-
-  <section class="done-section">
-    <h2>Selesai Hari Ini</h2>
-    <div class="order-grid compact" id="doneList"><p class="muted">Memuat…</p></div>
-  </section>
+  <div class="board">
+    <section class="lane lane-pending"><div class="lane-head"><span class="dot"></span>Menunggu<span class="count num" id="nPending">0</span></div><div class="lane-list" id="lanePending"></div></section>
+    <section class="lane lane-cooking"><div class="lane-head"><span class="dot"></span>Sedang dimasak<span class="count num" id="nCooking">0</span></div><div class="lane-list" id="laneCooking"></div></section>
+    <section class="lane lane-done"><div class="lane-head"><span class="dot"></span>Siap diambil<span class="count num" id="nDone">0</span></div><div class="lane-list" id="laneDone"></div></section>
+  </div>
 </main>
 </body>
 </html>

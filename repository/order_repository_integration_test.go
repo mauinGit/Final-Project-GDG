@@ -207,7 +207,7 @@ func TestOrderRepository_UpdateMenggantiItemDanMenandaiDiubah(t *testing.T) {
 	saved := mustCreate(t, orderRepo, orderContoh(nasi, 1))
 
 	edit := &models.Order{
-		ID: saved.ID, CustomerName: "Meja 5", Subtotal: 24000, Total: 24000, AmountPaid: 30000, ChangeAmount: 6000,
+		ID: saved.ID, CustomerName: "Budi", TableNumber: "5", PaymentMethod: models.PaymentCash, Subtotal: 24000, Total: 24000, AmountPaid: 30000, ChangeAmount: 6000,
 		Items: []models.OrderItem{
 			{MenuItemID: nasi.ID, MenuName: "Nasi", Quantity: 2, PriceAtOrder: 10000},
 			{MenuItemID: teh.ID, MenuName: "Teh", Quantity: 1, PriceAtOrder: 4000, Note: "es sedikit"},
@@ -217,7 +217,7 @@ func TestOrderRepository_UpdateMenggantiItemDanMenandaiDiubah(t *testing.T) {
 		t.Fatal(err)
 	}
 	found, _ := orderRepo.FindByID(ctx, saved.ID)
-	if !found.IsEdited || found.CustomerName != "Meja 5" || found.Total != 24000 || len(found.Items) != 2 {
+	if !found.IsEdited || found.CustomerName != "Budi" || found.TableNumber != "5" || found.PaymentMethod != models.PaymentCash || found.Total != 24000 || len(found.Items) != 2 {
 		t.Errorf("hasil ubah salah: %+v", found)
 	}
 	if found.QueueNumber != saved.QueueNumber {

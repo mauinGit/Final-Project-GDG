@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#631411">
+<title>Dashboard · Nasi Goreng Mang Robin</title>
+<link rel="icon" href="/assets/logo.webp">
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/icons.js" defer></script>
+<script src="/assets/app.js" defer></script>
+<script src="/assets/dashboard.js" defer></script>
+</head>
+<body data-role="kasir">
+<div class="splash" id="splash" aria-hidden="true"><img src="/assets/logo.webp" alt="" width="112" height="112"><p>Nasi Goreng Mang Robin</p><span class="splash-bar"></span></div>
+<main>
+  <div class="page-head">
+    <div class="titles"><h1>Dashboard</h1><p class="sub" id="dashSub">Ringkasan hari ini</p></div>
+  </div>
+  <div class="stats" id="stats"></div>
+  <div class="stats pay-stats" id="payStats"></div>
+  <div class="dash-grid">
+    <section class="panel">
+      <div class="panel-head"><h2><i data-icon="laporan"></i>Pemasukan &amp; pengeluaran</h2>
+        <div class="legend"><span class="lg-income">Pemasukan</span><span class="lg-expense">Pengeluaran</span></div></div>
+      <div id="chart"><p class="empty-state">Memuat…</p></div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2><i data-icon="menu"></i>Menu terlaris hari ini</h2></div>
+      <div id="topList"><p class="empty-state">Memuat…</p></div>
+    </section>
+  </div>
+</main>
+</body>
+</html>
