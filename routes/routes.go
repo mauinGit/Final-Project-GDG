@@ -34,6 +34,7 @@ type Deps struct {
 	SecureCookies  bool
 	Log            *slog.Logger
 	AllowedOrigins []string
+	Maintenance    string // pesan mode perbaikan; kosong = mati
 }
 
 const (
@@ -53,6 +54,7 @@ func SetupRouter(d Deps) *gin.Engine {
 
 	r.Use(middleware.CORS(d.AllowedOrigins))
 	r.Use(middleware.SecurityHeaders())
+	r.Use(middleware.Maintenance(d.Maintenance))
 
 	// ---------------- halaman ----------------
 	// no-cache: browser wajib memeriksa ulang, agar tablet kedai langsung memakai versi terbaru setelah update.

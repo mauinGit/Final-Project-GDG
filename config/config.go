@@ -29,6 +29,9 @@ type Config struct {
 	CORSOrigins string
 	JWTSecret   string
 
+	// MaintenanceMessage tidak kosong berarti aplikasi sedang ditutup sementara.
+	MaintenanceMessage string
+
 	SeedKasirUsername string
 	SeedKasirPassword string
 	SeedKokiUsername  string
@@ -53,6 +56,8 @@ func Load() (*Config, error) {
 		AppEnv:      os.Getenv("APP_ENV"),
 		CORSOrigins: os.Getenv("CORS_ORIGINS"),
 		JWTSecret:   os.Getenv("JWT_SECRET"),
+
+		MaintenanceMessage: os.Getenv("MAINTENANCE_MESSAGE"),
 
 		SeedKasirUsername: firstNonEmpty(os.Getenv("SEED_KASIR_USERNAME"), "kasir"),
 		SeedKasirPassword: os.Getenv("SEED_KASIR_PASSWORD"),
