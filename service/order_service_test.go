@@ -5,25 +5,25 @@ import (
 	"errors"
 	"testing"
 
-	"FinalProjectBE/repository"
 	"FinalProjectBE/models"
+	"FinalProjectBE/repository"
 )
 
 type mockOrderStore struct {
-	countToday   int
-	countErr     error
-	created      *models.Order
-	createErr    error
-	findByIDResp *models.Order
-	findByIDErr  error
-	updateResp   *models.Order
-	updateErr    error
-	findAllResp  []models.Order
-	findAllErr   error
-	findAllTotal int
-	lastFilter   repository.OrderFilter
-	menuPrices    map[int64]models.MenuItem
-	menuPricesErr error
+	countToday       int
+	countErr         error
+	created          *models.Order
+	createErr        error
+	findByIDResp     *models.Order
+	findByIDErr      error
+	updateResp       *models.Order
+	updateErr        error
+	findAllResp      []models.Order
+	findAllErr       error
+	findAllTotal     int
+	lastFilter       repository.OrderFilter
+	menuPrices       map[int64]models.MenuItem
+	menuPricesErr    error
 	lastUpdateStatus string
 }
 
@@ -70,7 +70,7 @@ func (m *mockOrderStore) FindMenuPrices(ctx context.Context, ids []int64) (map[i
 	return m.menuPrices, nil
 }
 
-// Create Order 
+// Create Order
 
 func TestCreateOrder_Berhasil(t *testing.T) {
 	repoMock := &mockOrderStore{countToday: 4, menuPrices: menuContoh()}
@@ -224,7 +224,6 @@ func TestCreateOrder_MetodeBayarNgawur(t *testing.T) {
 	}
 }
 
-
 func TestCreateOrder_DiskonMengurangiTotal(t *testing.T) {
 	repoMock := &mockOrderStore{menuPrices: menuContoh()}
 	svc := NewOrderService(repoMock)
@@ -304,7 +303,7 @@ func TestCreateOrder_CountError(t *testing.T) {
 	}
 }
 
-// List Orders 
+// List Orders
 
 func TestListOrders_FilterValid(t *testing.T) {
 	repoMock := &mockOrderStore{
@@ -407,7 +406,7 @@ func TestListOrders_HitungTotalHalaman(t *testing.T) {
 	}
 }
 
-// Get Order 
+// Get Order
 
 func TestGetOrder_Berhasil(t *testing.T) {
 	repoMock := &mockOrderStore{findByIDResp: &models.Order{ID: 7}}
@@ -422,7 +421,7 @@ func TestGetOrder_Berhasil(t *testing.T) {
 	}
 }
 
-// Update Status 
+// Update Status
 
 func TestUpdateStatus_PendingKeCooking(t *testing.T) {
 	repoMock := &mockOrderStore{findByIDResp: &models.Order{ID: 1, Status: models.StatusPending}}
@@ -486,7 +485,7 @@ func TestUpdateStatus_DoneTidakBisaBerubah(t *testing.T) {
 	}
 }
 
-// Cancel Order 
+// Cancel Order
 
 func TestCancelOrder_Berhasil(t *testing.T) {
 	repoMock := &mockOrderStore{findByIDResp: &models.Order{ID: 1, Status: models.StatusPending}}
@@ -524,7 +523,125 @@ func TestCancelOrder_OrderTidakDitemukan(t *testing.T) {
 // Menu palsu yang dipakai di sebagian besar test.
 func menuContoh() map[int64]models.MenuItem {
 	return map[int64]models.MenuItem{
-		1: {ID: 1, Name: "Nasi Goreng", Price: 20000},
-		2: {ID: 2, Name: "Es Teh", Price: 5000},
+		1: {ID: 1, Name: "Nasi Goreng", Price: 20000, IsActive: true},
+		2: {ID: 2, Name: "Es Teh", Price: 5000, IsActive: true},
+	}
+}
+
+func harga(n int) *int { return &n }
+
+func idPtr(n int64) *int64 { return &n }
+
+// menuBervarian: Ayam Spicy Rp15.000, Level 1 & 2 ikut harga menu,
+// Level 3 Rp17.000, Level 4 sedang nonaktif.
+func menuBervarian() map[int64]models.MenuItem {
+	return map[int64]models.MenuItem{
+		10: {ID: 10, Name: "Ayam Spicy", Price: 15000, IsActive: true, Variants: []models.MenuVariant{
+			{ID: 101, MenuItemID: 10, Name: "Level 1", IsActive: true},
+			{ID: 102, MenuItemID: 10, Name: "Level 2", IsActive: true},
+			{ID: 103, MenuItemID: 10, Name: "Level 3", Price: harga(17000), IsActive: true},
+			{ID: 104, MenuItemID: 10, Name: "Level 4", IsActive: false},
+		}},
+		11: {ID: 11, Name: "Kwetiau Goreng", Price: 15000, IsActive: false},
+	}
+}
+
+func TestCreateOrder_VarianMemakaiHargaVarianAtauMenu(t *testing.T) {
+	repoMock := &mockOrderStore{menuPrices: menuBervarian()}
+	svc := NewOrderService(repoMock)
+
+	order, err := svc.CreateOrder(context.Background(), CreateOrderInput{
+		CustomerName: "Budi",
+		Items: []models.OrderItem{
+			{MenuItemID: 10, VariantID: idPtr(102), Quantity: 1, Note: " tanpa sayur "},
+			{MenuItemID: 10, VariantID: idPtr(103), Quantity: 2},
+		},
+		PaymentMethod: models.PaymentCash,
+		AmountPaid:    50000,
+	})
+	if err != nil {
+		t.Fatalf("harusnya berhasil, dapat: %v", err)
+	}
+	if order.Items[0].PriceAtOrder != 15000 || order.Items[0].VariantName != "Level 2" {
+		t.Errorf("item 1 salah: %+v", order.Items[0])
+	}
+	if order.Items[0].Note != "tanpa sayur" {
+		t.Errorf("catatan harus dirapikan, dapat %q", order.Items[0].Note)
+	}
+	if order.Items[1].PriceAtOrder != 17000 {
+		t.Errorf("harga varian sendiri harus dipakai, dapat %d", order.Items[1].PriceAtOrder)
+	}
+	// 15000 + 2*17000
+	if order.Total != 49000 || order.ChangeAmount != 1000 {
+		t.Errorf("total/kembalian salah: %d / %d", order.Total, order.ChangeAmount)
+	}
+}
+
+func TestCreateOrder_MenuBervarianWajibPilihVarian(t *testing.T) {
+	svc := NewOrderService(&mockOrderStore{menuPrices: menuBervarian()})
+
+	_, err := svc.CreateOrder(context.Background(), CreateOrderInput{
+		CustomerName:  "Budi",
+		Items:         []models.OrderItem{{MenuItemID: 10, Quantity: 1}},
+		PaymentMethod: models.PaymentNonCash,
+	})
+	if !errors.Is(err, ErrVariantRequired) {
+		t.Errorf("harusnya ErrVariantRequired, dapat: %v", err)
+	}
+}
+
+func TestCreateOrder_VarianNonaktifDitolak(t *testing.T) {
+	svc := NewOrderService(&mockOrderStore{menuPrices: menuBervarian()})
+
+	_, err := svc.CreateOrder(context.Background(), CreateOrderInput{
+		CustomerName:  "Budi",
+		Items:         []models.OrderItem{{MenuItemID: 10, VariantID: idPtr(104), Quantity: 1}},
+		PaymentMethod: models.PaymentNonCash,
+	})
+	if !errors.Is(err, ErrVariantNotExist) {
+		t.Errorf("harusnya ErrVariantNotExist, dapat: %v", err)
+	}
+}
+
+func TestCreateOrder_VarianMenuLainDitolak(t *testing.T) {
+	menus := menuBervarian()
+	menus[1] = models.MenuItem{ID: 1, Name: "Es Teh", Price: 5000, IsActive: true}
+	svc := NewOrderService(&mockOrderStore{menuPrices: menus})
+
+	_, err := svc.CreateOrder(context.Background(), CreateOrderInput{
+		CustomerName:  "Budi",
+		Items:         []models.OrderItem{{MenuItemID: 1, VariantID: idPtr(101), Quantity: 1}},
+		PaymentMethod: models.PaymentNonCash,
+	})
+	if !errors.Is(err, ErrVariantNotExist) {
+		t.Errorf("varian milik menu lain harus ditolak, dapat: %v", err)
+	}
+}
+
+// FR-32: menu nonaktif tidak bisa dipesan.
+func TestCreateOrder_MenuNonaktifDitolak(t *testing.T) {
+	svc := NewOrderService(&mockOrderStore{menuPrices: menuBervarian()})
+
+	_, err := svc.CreateOrder(context.Background(), CreateOrderInput{
+		CustomerName:  "Budi",
+		Items:         []models.OrderItem{{MenuItemID: 11, Quantity: 1}},
+		PaymentMethod: models.PaymentNonCash,
+	})
+	if !errors.Is(err, ErrMenuInactive) {
+		t.Errorf("harusnya ErrMenuInactive, dapat: %v", err)
+	}
+}
+
+// Pembatalan khusus kasir: koki tidak boleh membatalkan lewat ubah status.
+func TestUpdateStatus_PendingKeCancelledDitolak(t *testing.T) {
+	repoMock := &mockOrderStore{findByIDResp: &models.Order{ID: 1, Status: models.StatusPending}}
+	svc := NewOrderService(repoMock)
+
+	_, err := svc.UpdateStatus(context.Background(), 1, models.StatusCancelled)
+	if !errors.Is(err, ErrIllegalTransition) {
+		t.Errorf("harusnya ErrIllegalTransition, dapat: %v", err)
+	}
+	if repoMock.lastUpdateStatus != "" {
+		t.Error("status tidak boleh tersimpan")
 	}
 }

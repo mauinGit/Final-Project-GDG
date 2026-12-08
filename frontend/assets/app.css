@@ -1,0 +1,338 @@
+/* Kasir Kedai Mang Robin — gaya bersama.
+   Prinsip: huruf besar, kontras tinggi, area sentuh minimal 48 px (NFR-01). */
+
+:root {
+  --ink: #1b1f1a;
+  --ink-soft: #4a5248;
+  --paper: #f6f5f0;
+  --surface: #ffffff;
+  --line: #d5d8cf;
+  --brand: #1f5130;
+  --brand-dark: #153a22;
+  --accent: #c2410c;
+  --danger: #b42318;
+  --danger-bg: #fdecea;
+  --ok: #157f3b;
+  --ok-bg: #e6f4ea;
+  --wait: #f5c518;
+  --wait-bg: #fff6d1;
+  --cook: #1d6fd8;
+  --cook-bg: #e3eefc;
+  --done: #157f3b;
+  --done-bg: #e6f4ea;
+  --muted-bg: #eceee8;
+  --radius: 12px;
+  --tap: 52px;
+}
+
+* { box-sizing: border-box; }
+html { font-size: 18px; }
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  line-height: 1.45;
+}
+h1, h2, h3 { margin: 0; line-height: 1.2; }
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.25rem; }
+h3 { font-size: 1.1rem; }
+p { margin: 0 0 .75rem; }
+.hidden { display: none !important; }
+.muted { color: var(--ink-soft); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* ---------------- tombol & isian ---------------- */
+
+button, .btn {
+  font: inherit;
+  font-weight: 600;
+  min-height: var(--tap);
+  padding: 0 1.1rem;
+  border-radius: var(--radius);
+  border: 2px solid var(--brand);
+  background: var(--brand);
+  color: #fff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .4rem;
+  text-decoration: none;
+}
+button:hover, .btn:hover { background: var(--brand-dark); border-color: var(--brand-dark); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button:focus-visible, .btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.btn-light { background: var(--surface); color: var(--brand); }
+.btn-light:hover { background: var(--muted-bg); color: var(--brand-dark); }
+.btn-danger { background: var(--surface); color: var(--danger); border-color: var(--danger); }
+.btn-danger:hover { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
+.btn-big { min-height: 64px; font-size: 1.2rem; width: 100%; }
+.btn-small { min-height: 48px; padding: 0 .8rem; font-size: .95rem; }
+
+label { display: block; font-weight: 600; margin-bottom: .35rem; }
+input, select, textarea {
+  font: inherit;
+  width: 100%;
+  min-height: var(--tap);
+  padding: .5rem .8rem;
+  border: 2px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+}
+input:focus, select:focus, textarea:focus { border-color: var(--brand); }
+.field { margin-bottom: 1rem; }
+.hint { font-size: .9rem; color: var(--ink-soft); margin-top: .25rem; }
+.check { display: flex; align-items: center; gap: .6rem; font-weight: 600; min-height: var(--tap); cursor: pointer; }
+.check input { width: 28px; min-height: 28px; height: 28px; margin: 0; accent-color: var(--brand); }
+.error-text { color: var(--danger); font-weight: 600; min-height: 1.4em; margin: .5rem 0 0; }
+
+/* ---------------- kerangka halaman ---------------- */
+
+.topbar {
+  background: var(--brand);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .5rem 1rem;
+  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+.topbar .brand { font-weight: 800; font-size: 1.15rem; margin-right: .75rem; white-space: nowrap; }
+.topbar nav { display: flex; gap: .35rem; flex-wrap: wrap; }
+.topbar nav a {
+  color: #fff;
+  text-decoration: none;
+  font-weight: 600;
+  min-height: 48px;
+  padding: 0 .9rem;
+  border-radius: var(--radius);
+  display: inline-flex;
+  align-items: center;
+}
+.topbar nav a:hover { background: rgba(255, 255, 255, .15); }
+.topbar nav a[aria-current="page"] { background: #fff; color: var(--brand); }
+.topbar .spacer { flex: 1; }
+.topbar .who { font-size: .95rem; opacity: .9; }
+.topbar button { background: transparent; border-color: #fff; color: #fff; min-height: 48px; }
+.topbar button:hover { background: rgba(255, 255, 255, .15); border-color: #fff; }
+
+main { padding: 1rem; max-width: 1400px; margin: 0 auto; }
+.page-title { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.page-title .spacer { flex: 1; }
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+.panel > h2 { margin-bottom: .75rem; }
+
+.banner {
+  padding: .75rem 1rem;
+  font-weight: 700;
+  text-align: center;
+}
+.banner-offline { background: var(--danger); color: #fff; }
+
+/* ---------------- pesan singkat & dialog ---------------- */
+
+.toast-wrap {
+  position: fixed;
+  left: 50%;
+  bottom: 1.25rem;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  z-index: 100;
+  width: min(92vw, 520px);
+}
+.toast {
+  background: var(--ink);
+  color: #fff;
+  padding: .9rem 1.1rem;
+  border-radius: var(--radius);
+  font-weight: 600;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .25);
+}
+.toast-error { background: var(--danger); }
+.toast-ok { background: var(--ok); }
+
+dialog {
+  border: none;
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  width: min(94vw, 480px);
+  box-shadow: 0 12px 48px rgba(0, 0, 0, .3);
+}
+dialog::backdrop { background: rgba(0, 0, 0, .45); }
+dialog h2 { margin-bottom: 1rem; }
+.dialog-actions { display: flex; gap: .6rem; justify-content: flex-end; margin-top: 1rem; flex-wrap: wrap; }
+.dialog-actions button { min-width: 120px; }
+
+/* ---------------- login ---------------- */
+
+.login-page { min-height: 100vh; display: grid; place-items: center; padding: 1rem; }
+.login-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1.75rem;
+  width: min(94vw, 420px);
+}
+.login-card h1 { margin-bottom: .25rem; }
+.login-card .sub { color: var(--ink-soft); margin-bottom: 1.5rem; }
+
+/* ---------------- halaman pesanan (kasir) ---------------- */
+
+.order-layout { display: grid; grid-template-columns: 1fr 400px; gap: 1rem; align-items: start; }
+@media (max-width: 960px) { .order-layout { grid-template-columns: 1fr; } }
+
+.cat-tabs { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.cat-tabs button { background: var(--surface); color: var(--brand); }
+.cat-tabs button[aria-pressed="true"] { background: var(--brand); color: #fff; }
+
+.menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .75rem; }
+.menu-card {
+  background: var(--surface);
+  color: var(--ink);
+  border: 2px solid var(--line);
+  min-height: 110px;
+  padding: .8rem;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  text-align: left;
+}
+.menu-card:hover { background: var(--wait-bg); border-color: var(--brand); color: var(--ink); }
+.menu-card .name { font-size: 1.1rem; font-weight: 700; }
+.menu-card .price { color: var(--brand); font-weight: 700; }
+.menu-card .tag { font-size: .85rem; color: var(--ink-soft); font-weight: 600; }
+
+.cart { position: sticky; top: 80px; }
+.cart-empty { color: var(--ink-soft); text-align: center; padding: 1.5rem 0; }
+.cart-line { border-bottom: 1px solid var(--line); padding: .75rem 0; }
+.cart-line .row1 { display: flex; justify-content: space-between; gap: .5rem; font-weight: 700; }
+.cart-line .row2 { display: flex; align-items: center; gap: .5rem; margin-top: .5rem; }
+.qty-btn { width: var(--tap); padding: 0; font-size: 1.4rem; background: var(--surface); color: var(--brand); }
+.qty-btn:hover { color: var(--brand); }
+.qty { min-width: 2.2rem; text-align: center; font-size: 1.2rem; font-weight: 700; }
+.cart-line input { margin-top: .5rem; }
+.sum-row { display: flex; justify-content: space-between; font-size: 1.05rem; padding: .3rem 0; }
+.sum-row.total { font-size: 1.5rem; font-weight: 800; border-top: 2px solid var(--ink); margin-top: .5rem; padding-top: .6rem; }
+.sum-row.change { color: var(--ok); font-weight: 800; font-size: 1.25rem; }
+.sum-row.short { color: var(--danger); font-weight: 800; font-size: 1.25rem; }
+.quick-cash { display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; margin: .5rem 0 1rem; }
+.quick-cash button { padding: 0 .3rem; font-size: .95rem; background: var(--surface); color: var(--brand); }
+
+.variant-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .6rem; }
+.variant-grid button { min-height: 72px; flex-direction: column; background: var(--surface); color: var(--ink); border-color: var(--line); }
+.variant-grid button:hover { background: var(--wait-bg); border-color: var(--brand); color: var(--ink); }
+
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .75rem; }
+.stat { background: var(--paper); border-radius: var(--radius); padding: .75rem; }
+.stat .k { color: var(--ink-soft); font-size: .9rem; font-weight: 600; }
+.stat .v { font-size: 1.35rem; font-weight: 800; }
+
+/* ---------------- kartu pesanan (dapur & daftar kasir) ---------------- */
+
+.order-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
+.order-card {
+  background: var(--surface);
+  border: 3px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+}
+.order-card.st-pending { border-color: var(--wait); background: var(--wait-bg); }
+.order-card.st-cooking { border-color: var(--cook); background: var(--cook-bg); }
+.order-card.st-done { border-color: var(--done); background: var(--done-bg); }
+.order-card.st-cancelled { opacity: .6; }
+.order-card .head { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+.order-card .no { font-size: 2rem; font-weight: 800; }
+.order-card .time { color: var(--ink-soft); font-weight: 600; }
+.order-card .cust { font-weight: 700; }
+.badge {
+  display: inline-block;
+  padding: .15rem .6rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: .9rem;
+  background: var(--ink);
+  color: #fff;
+}
+.badge-pending { background: var(--wait); color: var(--ink); }
+.badge-cooking { background: var(--cook); }
+.badge-done { background: var(--done); }
+.badge-cancelled { background: var(--ink-soft); }
+.order-card ul { list-style: none; padding: 0; margin: 0; font-size: 1.1rem; }
+.order-card li { padding: .2rem 0; }
+.order-card .item-qty { font-weight: 800; }
+.order-card .variant { font-weight: 700; }
+.note {
+  display: block;
+  background: #fff;
+  border-left: 5px solid var(--accent);
+  padding: .2rem .5rem;
+  margin-top: .2rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+.order-card .actions { margin-top: auto; display: flex; gap: .5rem; }
+.order-card .actions button { flex: 1; }
+.empty-state { text-align: center; color: var(--ink-soft); padding: 2rem 1rem; font-size: 1.1rem; }
+
+/* ---------------- kelola menu ---------------- */
+
+.cat-block { margin-bottom: 1.25rem; }
+.cat-head { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin-bottom: .75rem; }
+.cat-head h2 { margin-right: auto; }
+.menu-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: .75rem;
+  align-items: center;
+  border-top: 1px solid var(--line);
+  padding: .75rem 0;
+}
+.menu-row.inactive .menu-name { text-decoration: line-through; color: var(--ink-soft); }
+.menu-name { font-weight: 700; font-size: 1.1rem; }
+.row-actions { display: flex; gap: .4rem; flex-wrap: wrap; justify-content: flex-end; }
+.variant-list { list-style: none; margin: .5rem 0 0; padding: 0 0 0 1rem; border-left: 3px solid var(--line); }
+.variant-list li { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; padding: .3rem 0; }
+.variant-list li .vname { font-weight: 600; margin-right: auto; }
+.variant-list li.inactive .vname { text-decoration: line-through; color: var(--ink-soft); }
+
+.switch { display: inline-flex; align-items: center; gap: .5rem; cursor: pointer; font-weight: 700; min-height: 48px; }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.switch .track {
+  width: 58px; height: 32px; border-radius: 999px; background: var(--line);
+  position: relative; transition: background .15s; flex: none;
+}
+.switch .track::after {
+  content: ""; position: absolute; top: 4px; left: 4px; width: 24px; height: 24px;
+  border-radius: 50%; background: #fff; transition: left .15s;
+}
+.switch input:checked + .track { background: var(--ok); }
+.switch input:checked + .track::after { left: 30px; }
+.switch input:focus-visible + .track { outline: 3px solid var(--accent); outline-offset: 2px; }
+.switch .state { min-width: 6.5rem; }
+
+@media (max-width: 640px) {
+  html { font-size: 17px; }
+  .menu-row { grid-template-columns: 1fr; }
+  .row-actions { justify-content: flex-start; }
+}

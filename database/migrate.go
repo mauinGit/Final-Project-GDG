@@ -3,34 +3,73 @@ package database
 import (
 	"context"
 	"fmt"
-	"os"
-	"path/filepath"
+	"io/fs"
 	"sort"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// RunMigrations menjalankan semua file .sql di dalam folder secara berurutan.
-// File yang sudah pernah dijalankan akan dilewati.
-func RunMigrations(ctx context.Context, pool *pgxpool.Pool, dir string) error {
-	// Tabel pencatat migrasi yang sudah dijalankan.
-	_, err := pool.Exec(ctx, `
+// bootstrapLockKey adalah kunci advisory lock agar migrasi dan seed tidak
+// berjalan bersamaan ketika beberapa instance serverless menyala sekaligus.
+const bootstrapLockKey = 7210531
+
+// Bootstrap menjalankan migrasi yang belum pernah dijalankan lalu mengisi data
+// awal, semuanya dalam satu transaksi yang dikunci. Aman dipanggil berulang.
+func Bootstrap(ctx context.Context, pool *pgxpool.Pool, migrations fs.FS, seed SeedConfig) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("gagal memulai transaksi bootstrap: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, bootstrapLockKey); err != nil {
+		return fmt.Errorf("gagal mengunci bootstrap: %w", err)
+	}
+
+	if err := runMigrations(ctx, tx, migrations); err != nil {
+		return err
+	}
+	if err := runSeed(ctx, tx, seed); err != nil {
+		return err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("gagal commit bootstrap: %w", err)
+	}
+	return nil
+}
+
+// RunMigrations hanya menjalankan migrasi (dipakai oleh test).
+func RunMigrations(ctx context.Context, pool *pgxpool.Pool, migrations fs.FS) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, bootstrapLockKey); err != nil {
+		return err
+	}
+	if err := runMigrations(ctx, tx, migrations); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func runMigrations(ctx context.Context, tx pgx.Tx, migrations fs.FS) error {
+	if _, err := tx.Exec(ctx, `
 		CREATE TABLE IF NOT EXISTS schema_migrations (
 			version    VARCHAR(255) PRIMARY KEY,
 			applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
-		)
-	`)
-	if err != nil {
+		)`); err != nil {
 		return fmt.Errorf("gagal menyiapkan tabel migrasi: %w", err)
 	}
 
-	// Kumpulkan versi yang sudah pernah dijalankan.
-	rows, err := pool.Query(ctx, `SELECT version FROM schema_migrations`)
+	rows, err := tx.Query(ctx, `SELECT version FROM schema_migrations`)
 	if err != nil {
 		return fmt.Errorf("gagal membaca riwayat migrasi: %w", err)
 	}
-
 	applied := make(map[string]bool)
 	for rows.Next() {
 		var v string
@@ -41,13 +80,14 @@ func RunMigrations(ctx context.Context, pool *pgxpool.Pool, dir string) error {
 		applied[v] = true
 	}
 	rows.Close()
-
-	// Baca semua file .sql lalu urutkan berdasarkan nama.
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return fmt.Errorf("gagal membaca folder migrasi: %w", err)
+	if err := rows.Err(); err != nil {
+		return err
 	}
 
+	entries, err := fs.ReadDir(migrations, ".")
+	if err != nil {
+		return fmt.Errorf("gagal membaca daftar migrasi: %w", err)
+	}
 	var files []string
 	for _, e := range entries {
 		if !e.IsDir() && strings.HasSuffix(e.Name(), ".sql") {
@@ -60,34 +100,16 @@ func RunMigrations(ctx context.Context, pool *pgxpool.Pool, dir string) error {
 		if applied[name] {
 			continue
 		}
-
-		sqlBytes, err := os.ReadFile(filepath.Join(dir, name))
+		sqlBytes, err := fs.ReadFile(migrations, name)
 		if err != nil {
 			return fmt.Errorf("gagal membaca %s: %w", name, err)
 		}
-
-		// Satu file = satu transaksi. Kalau gagal di tengah,
-		// tidak ada perubahan yang tertinggal setengah jadi.
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			return fmt.Errorf("gagal memulai transaksi migrasi: %w", err)
-		}
-
 		if _, err := tx.Exec(ctx, string(sqlBytes)); err != nil {
-			tx.Rollback(ctx)
 			return fmt.Errorf("gagal menjalankan migrasi %s: %w", name, err)
 		}
-
-		if _, err := tx.Exec(ctx,
-			`INSERT INTO schema_migrations (version) VALUES ($1)`, name); err != nil {
-			tx.Rollback(ctx)
+		if _, err := tx.Exec(ctx, `INSERT INTO schema_migrations (version) VALUES ($1)`, name); err != nil {
 			return fmt.Errorf("gagal mencatat migrasi %s: %w", name, err)
 		}
-
-		if err := tx.Commit(ctx); err != nil {
-			return fmt.Errorf("gagal commit migrasi %s: %w", name, err)
-		}
 	}
-
 	return nil
 }

@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 
+	"FinalProjectBE/models"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"FinalProjectBE/models"
 )
 
 var ErrOrderNotFound = errors.New("pesanan tidak ditemukan")
@@ -18,7 +18,7 @@ type OrderRepository struct {
 
 func NewOrderRepository(db *pgxpool.Pool) *OrderRepository {
 	return &OrderRepository{db: db}
-} 
+}
 
 func (r *OrderRepository) Create(ctx context.Context, order *models.Order) (*models.Order, error) {
 	tx, err := r.db.Begin(ctx)
@@ -42,14 +42,15 @@ func (r *OrderRepository) Create(ctx context.Context, order *models.Order) (*mod
 	}
 
 	queryItem := `INSERT INTO order_items
-	                (order_id, menu_item_id, menu_name, quantity, note, price_at_order)
-	              VALUES ($1, $2, $3, $4, $5, $6)
+	                (order_id, menu_item_id, menu_name, variant_id, variant_name, quantity, note, price_at_order)
+	              VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, $7, $8)
 	              RETURNING id`
 	for i := range order.Items {
 		order.Items[i].OrderID = order.ID
+		it := order.Items[i]
 		err = tx.QueryRow(ctx, queryItem,
-			order.ID, order.Items[i].MenuItemID, order.Items[i].MenuName,
-			order.Items[i].Quantity, order.Items[i].Note, order.Items[i].PriceAtOrder).
+			order.ID, it.MenuItemID, it.MenuName, it.VariantID, it.VariantName,
+			it.Quantity, it.Note, it.PriceAtOrder).
 			Scan(&order.Items[i].ID)
 		if err != nil {
 			return nil, err
@@ -64,7 +65,10 @@ func (r *OrderRepository) Create(ctx context.Context, order *models.Order) (*mod
 
 type OrderFilter struct {
 	Status string
-	Date   string 
+	Date   string
+	// Active hanya mengambil pesanan Menunggu dan Sedang Dimasak,
+	// diurutkan dari yang paling lama (FIFO) untuk antrean dapur.
+	Active bool
 	Page   int
 	Limit  int
 }
@@ -84,6 +88,13 @@ func (r *OrderRepository) FindAll(ctx context.Context, f OrderFilter) ([]models.
 		args = append(args, f.Date)
 		n++
 	}
+	if f.Active {
+		where += " AND status IN ('pending', 'cooking')"
+	}
+	sortDir := "DESC"
+	if f.Active {
+		sortDir = "ASC"
+	}
 
 	// Hitung total baris dulu, untuk menyusun meta.
 	var totalItems int
@@ -98,7 +109,7 @@ func (r *OrderRepository) FindAll(ctx context.Context, f OrderFilter) ([]models.
 	                       subtotal, discount, total, payment_method, amount_paid, change_amount,
 	                       created_at, updated_at
 	                FROM orders` + where +
-		fmt.Sprintf(" ORDER BY created_at DESC LIMIT $%d OFFSET $%d", n, n+1)
+		fmt.Sprintf(" ORDER BY created_at %s, id %s LIMIT $%d OFFSET $%d", sortDir, sortDir, n, n+1)
 	args = append(args, f.Limit, offset)
 
 	rows, err := r.db.Query(ctx, queryOrders, args...)
@@ -131,10 +142,11 @@ func (r *OrderRepository) FindAll(ctx context.Context, f OrderFilter) ([]models.
 		return orders, totalItems, nil
 	}
 
-	queryItems := `SELECT id, order_id, COALESCE(menu_item_id, 0), menu_name, quantity,
-	                      COALESCE(note, ''), price_at_order
+	queryItems := `SELECT id, order_id, COALESCE(menu_item_id, 0), menu_name, variant_id,
+	                      COALESCE(variant_name, ''), quantity, COALESCE(note, ''), price_at_order
 	               FROM order_items
-	               WHERE order_id = ANY($1)`
+	               WHERE order_id = ANY($1)
+	               ORDER BY id`
 	itemRows, err := r.db.Query(ctx, queryItems, orderIDs)
 	if err != nil {
 		return nil, 0, err
@@ -144,7 +156,7 @@ func (r *OrderRepository) FindAll(ctx context.Context, f OrderFilter) ([]models.
 	for itemRows.Next() {
 		var it models.OrderItem
 		if err := itemRows.Scan(&it.ID, &it.OrderID, &it.MenuItemID, &it.MenuName,
-			&it.Quantity, &it.Note, &it.PriceAtOrder); err != nil {
+			&it.VariantID, &it.VariantName, &it.Quantity, &it.Note, &it.PriceAtOrder); err != nil {
 			return nil, 0, err
 		}
 		idx := orderIndex[it.OrderID]
@@ -177,9 +189,9 @@ func (r *OrderRepository) FindByID(ctx context.Context, id int64) (*models.Order
 		return nil, err
 	}
 
-	queryItems := `SELECT id, order_id, COALESCE(menu_item_id, 0), menu_name, quantity,
-	                      COALESCE(note, ''), price_at_order
-	               FROM order_items WHERE order_id = $1`
+	queryItems := `SELECT id, order_id, COALESCE(menu_item_id, 0), menu_name, variant_id,
+	                      COALESCE(variant_name, ''), quantity, COALESCE(note, ''), price_at_order
+	               FROM order_items WHERE order_id = $1 ORDER BY id`
 	rows, err := r.db.Query(ctx, queryItems, id)
 	if err != nil {
 		return nil, err
@@ -189,7 +201,7 @@ func (r *OrderRepository) FindByID(ctx context.Context, id int64) (*models.Order
 	for rows.Next() {
 		var it models.OrderItem
 		if err := rows.Scan(&it.ID, &it.OrderID, &it.MenuItemID, &it.MenuName,
-			&it.Quantity, &it.Note, &it.PriceAtOrder); err != nil {
+			&it.VariantID, &it.VariantName, &it.Quantity, &it.Note, &it.PriceAtOrder); err != nil {
 			return nil, err
 		}
 		o.Items = append(o.Items, it)
@@ -235,22 +247,46 @@ func (r *OrderRepository) CountOrdersToday(ctx context.Context) (int, error) {
 	return count, nil
 }
 
+// FindMenuPrices mengambil menu yang belum dihapus beserta seluruh variannya
+// (termasuk yang nonaktif, agar service bisa memberi pesan yang tepat).
 func (r *OrderRepository) FindMenuPrices(ctx context.Context, ids []int64) (map[int64]models.MenuItem, error) {
-	query := `SELECT id, name, price FROM menu_items WHERE id = ANY($1)`
-
-	rows, err := r.db.Query(ctx, query, ids)
+	rows, err := r.db.Query(ctx,
+		`SELECT id, name, price, is_active FROM menu_items WHERE id = ANY($1) AND deleted_at IS NULL`, ids)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
 	result := make(map[int64]models.MenuItem)
 	for rows.Next() {
 		var m models.MenuItem
-		if err := rows.Scan(&m.ID, &m.Name, &m.Price); err != nil {
+		if err := rows.Scan(&m.ID, &m.Name, &m.Price, &m.IsActive); err != nil {
+			rows.Close()
 			return nil, err
 		}
+		m.Variants = []models.MenuVariant{}
 		result[m.ID] = m
 	}
-	return result, rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	vrows, err := r.db.Query(ctx,
+		`SELECT id, menu_item_id, name, price, is_active, sort_order
+		 FROM menu_variants WHERE menu_item_id = ANY($1) AND deleted_at IS NULL
+		 ORDER BY sort_order, id`, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer vrows.Close()
+	for vrows.Next() {
+		var v models.MenuVariant
+		if err := vrows.Scan(&v.ID, &v.MenuItemID, &v.Name, &v.Price, &v.IsActive, &v.SortOrder); err != nil {
+			return nil, err
+		}
+		if m, ok := result[v.MenuItemID]; ok {
+			m.Variants = append(m.Variants, v)
+			result[v.MenuItemID] = m
+		}
+	}
+	return result, vrows.Err()
 }

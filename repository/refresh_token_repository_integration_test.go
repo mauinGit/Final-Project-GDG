@@ -16,7 +16,7 @@ func TestRefreshTokenRepository_CreateDanFindByHash(t *testing.T) {
 	userID := seedUser(t, pool, "kasir@orderflow.test", "kasir")
 	expires := time.Now().Add(24 * time.Hour)
 
-	if err := repo.Create(ctx, userID, "hash-abc", expires); err != nil {
+	if err := repo.Create(ctx, userID, "hash-abc", expires, true); err != nil {
 		t.Fatalf("gagal menyimpan token: %v", err)
 	}
 
@@ -32,6 +32,9 @@ func TestRefreshTokenRepository_CreateDanFindByHash(t *testing.T) {
 	}
 	if found.RevokedAt != nil {
 		t.Error("token baru harusnya belum dicabut")
+	}
+	if !found.Remember {
+		t.Error("sifat remember harus tersimpan")
 	}
 }
 
@@ -51,16 +54,30 @@ func TestRefreshTokenRepository_MarkUsed(t *testing.T) {
 	ctx := context.Background()
 
 	userID := seedUser(t, pool, "kasir@orderflow.test", "kasir")
-	repo.Create(ctx, userID, "hash-abc", time.Now().Add(time.Hour))
+	repo.Create(ctx, userID, "hash-abc", time.Now().Add(time.Hour), false)
 
 	stored, _ := repo.FindByHash(ctx, "hash-abc")
-	if err := repo.MarkUsed(ctx, stored.ID); err != nil {
+	marked, err := repo.MarkUsed(ctx, stored.ID)
+	if err != nil {
 		t.Fatalf("gagal menandai terpakai: %v", err)
+	}
+
+	if !marked {
+		t.Error("penandaan pertama harus berhasil")
 	}
 
 	after, _ := repo.FindByHash(ctx, "hash-abc")
 	if after.UsedAt == nil {
 		t.Error("used_at harusnya terisi setelah MarkUsed")
+	}
+
+	// Permintaan kedua yang menukar token yang sama harus kalah.
+	again, err := repo.MarkUsed(ctx, stored.ID)
+	if err != nil {
+		t.Fatalf("gagal menandai ulang: %v", err)
+	}
+	if again {
+		t.Error("token yang sudah ditandai tidak boleh ditandai dua kali")
 	}
 }
 
@@ -73,10 +90,10 @@ func TestRefreshTokenRepository_RevokeAllForUser(t *testing.T) {
 	korban := seedUser(t, pool, "korban@orderflow.test", "kasir")
 	lain := seedUser(t, pool, "lain@orderflow.test", "koki")
 
-	repo.Create(ctx, korban, "hash-1", time.Now().Add(time.Hour))
-	repo.Create(ctx, korban, "hash-2", time.Now().Add(time.Hour))
-	repo.Create(ctx, korban, "hash-3", time.Now().Add(time.Hour))
-	repo.Create(ctx, lain, "hash-lain", time.Now().Add(time.Hour))
+	repo.Create(ctx, korban, "hash-1", time.Now().Add(time.Hour), false)
+	repo.Create(ctx, korban, "hash-2", time.Now().Add(time.Hour), false)
+	repo.Create(ctx, korban, "hash-3", time.Now().Add(time.Hour), false)
+	repo.Create(ctx, lain, "hash-lain", time.Now().Add(time.Hour), false)
 
 	if err := repo.RevokeAllForUser(ctx, korban); err != nil {
 		t.Fatalf("gagal mencabut sesi: %v", err)
@@ -108,7 +125,7 @@ func TestRefreshTokenRepository_RevokeTidakMenimpaWaktuPertama(t *testing.T) {
 	ctx := context.Background()
 
 	userID := seedUser(t, pool, "kasir@orderflow.test", "kasir")
-	repo.Create(ctx, userID, "hash-abc", time.Now().Add(time.Hour))
+	repo.Create(ctx, userID, "hash-abc", time.Now().Add(time.Hour), false)
 
 	stored, _ := repo.FindByHash(ctx, "hash-abc")
 	repo.Revoke(ctx, stored.ID)
@@ -132,9 +149,9 @@ func TestRefreshTokenRepository_DeleteExpired(t *testing.T) {
 
 	userID := seedUser(t, pool, "kasir@orderflow.test", "kasir")
 
-	repo.Create(ctx, userID, "hash-aktif", time.Now().Add(time.Hour))
-	repo.Create(ctx, userID, "hash-basi-1", time.Now().Add(-time.Hour))
-	repo.Create(ctx, userID, "hash-basi-2", time.Now().Add(-48*time.Hour))
+	repo.Create(ctx, userID, "hash-aktif", time.Now().Add(time.Hour), false)
+	repo.Create(ctx, userID, "hash-basi-1", time.Now().Add(-time.Hour), false)
+	repo.Create(ctx, userID, "hash-basi-2", time.Now().Add(-48*time.Hour), false)
 
 	n, err := repo.DeleteExpired(ctx)
 	if err != nil {

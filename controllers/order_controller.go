@@ -5,26 +5,27 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/gin-gonic/gin"
 	"FinalProjectBE/models"
 	"FinalProjectBE/repository"
 	"FinalProjectBE/service"
-	"FinalProjectBE/ws"
+	"github.com/gin-gonic/gin"
 )
 
+// OrderController melayani pesanan. Layar kasir dan dapur memperbarui data
+// dengan polling ringan, karena Vercel tidak mendukung WebSocket.
 type OrderController struct {
 	orderService *service.OrderService
-	hub          *ws.Hub
 }
 
-func NewOrderController(orderService *service.OrderService, hub *ws.Hub) *OrderController {
-	return &OrderController{orderService: orderService, hub: hub}
+func NewOrderController(orderService *service.OrderService) *OrderController {
+	return &OrderController{orderService: orderService}
 }
 
 type orderItemRequest struct {
 	MenuItemID int64  `json:"menu_item_id" binding:"required,gt=0"`
+	VariantID  *int64 `json:"variant_id"`
 	Quantity   int    `json:"quantity" binding:"required,gt=0"`
-	Note       string `json:"note"`
+	Note       string `json:"note" binding:"max=200"`
 }
 
 type createOrderRequest struct {
@@ -55,7 +56,7 @@ type updateStatusRequest struct {
 func (ctrl *OrderController) Create(c *gin.Context) {
 	var req createOrderRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "input tidak valid: " + err.Error()})
+		badInput(c)
 		return
 	}
 
@@ -63,6 +64,7 @@ func (ctrl *OrderController) Create(c *gin.Context) {
 	for i, it := range req.Items {
 		items[i] = models.OrderItem{
 			MenuItemID: it.MenuItemID,
+			VariantID:  it.VariantID,
 			Quantity:   it.Quantity,
 			Note:       it.Note,
 		}
@@ -80,8 +82,6 @@ func (ctrl *OrderController) Create(c *gin.Context) {
 		return
 	}
 
-	ctrl.hub.Broadcast("order_created", order)
-
 	c.JSON(http.StatusCreated, order)
 }
 
@@ -93,6 +93,7 @@ func (ctrl *OrderController) Create(c *gin.Context) {
 // @Security     BearerAuth
 // @Param        status query string false "Saring status" Enums(pending, cooking, done, cancelled)
 // @Param        date   query string false "Saring tanggal, format YYYY-MM-DD"
+// @Param        active query int    false "1 = hanya Menunggu dan Sedang Dimasak, urut dari yang paling lama"
 // @Param        page   query int    false "Halaman, mulai dari 1" default(1)
 // @Param        limit  query int    false "Baris per halaman, maksimal 100" default(10)
 // @Success      200 {object} models.OrderListResult
@@ -106,6 +107,7 @@ func (ctrl *OrderController) List(c *gin.Context) {
 	result, err := ctrl.orderService.ListOrders(c.Request.Context(), repository.OrderFilter{
 		Status: c.Query("status"),
 		Date:   c.Query("date"),
+		Active: c.Query("active") == "1",
 		Page:   page,
 		Limit:  limit,
 	})
@@ -178,7 +180,7 @@ func (ctrl *OrderController) UpdateStatus(c *gin.Context) {
 
 	var req updateStatusRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "input tidak valid: " + err.Error()})
+		badInput(c)
 		return
 	}
 
@@ -196,8 +198,6 @@ func (ctrl *OrderController) UpdateStatus(c *gin.Context) {
 		}
 		return
 	}
-
-	ctrl.hub.Broadcast("order_updated", order)
 
 	c.JSON(http.StatusOK, order)
 }
@@ -235,14 +235,15 @@ func (ctrl *OrderController) Cancel(c *gin.Context) {
 		return
 	}
 
-	ctrl.hub.Broadcast("order_updated", order)
-
 	c.JSON(http.StatusOK, order)
 }
 
 func writeCreateOrderError(c *gin.Context, err error) {
 	switch {
-	case errors.Is(err, service.ErrMenuNotExist):
+	case errors.Is(err, service.ErrMenuNotExist),
+		errors.Is(err, service.ErrMenuInactive),
+		errors.Is(err, service.ErrVariantRequired),
+		errors.Is(err, service.ErrVariantNotExist):
 		c.JSON(http.StatusUnprocessableEntity, gin.H{"error": err.Error()})
 
 	case errors.Is(err, service.ErrInvalidPayment),

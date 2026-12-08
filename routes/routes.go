@@ -1,81 +1,133 @@
 package routes
 
 import (
+	"io/fs"
 	"log/slog"
+	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/time/rate"
 
-	"FinalProjectBE/controllers"
-	"FinalProjectBE/middleware"
-	"FinalProjectBE/ws"
-
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
+
+	"FinalProjectBE/controllers"
+	"FinalProjectBE/middleware"
+	"FinalProjectBE/models"
+	"FinalProjectBE/service"
 )
 
-func SetupRouter(
-	authCtrl *controllers.AuthController,
-	orderCtrl *controllers.OrderController,
-	healthCtrl *controllers.HealthController,
-	menuCtrl *controllers.MenuController,
-	reportCtrl *controllers.ReportController,
-	hub *ws.Hub,
-	jwtSecret string,
-	log *slog.Logger,
-	allowedOrigins []string,
-) *gin.Engine {
+type Deps struct {
+	Auth   *controllers.AuthController
+	Order  *controllers.OrderController
+	Health *controllers.HealthController
+	Menu   *controllers.MenuController
+	Report *controllers.ReportController
+	Pages  *controllers.PageController
+
+	AuthService    *service.AuthService
+	Assets         fs.FS // isi folder frontend/assets
+	JWTSecret      string
+	SecureCookies  bool
+	Log            *slog.Logger
+	AllowedOrigins []string
+}
+
+const (
+	kasir = models.RoleKasir
+	koki  = models.RoleKoki
+)
+
+func SetupRouter(d Deps) *gin.Engine {
 	r := gin.New()
 
 	r.Use(middleware.RequestID())
-	r.Use(middleware.Logger(log))
-	r.Use(middleware.Recovery(log))
+	r.Use(middleware.Logger(d.Log))
+	r.Use(middleware.Recovery(d.Log))
 
 	globalLimiter := middleware.NewRateLimiter(rate.Limit(20), 40)
 	r.Use(globalLimiter.Middleware())
 
-	r.Use(middleware.CORS(allowedOrigins))
+	r.Use(middleware.CORS(d.AllowedOrigins))
 	r.Use(middleware.SecurityHeaders())
 
-	r.StaticFile("/", "./frontend/index.html")
-	r.Static("/frontend", "./frontend")
+	// ---------------- halaman ----------------
+	r.StaticFS("/assets", http.FS(d.Assets))
 
-	r.GET("/healthz", healthCtrl.Healthz)
-	r.GET("/readyz", healthCtrl.Readyz)
+	page := func(roles ...string) gin.HandlerFunc {
+		return middleware.PageGuard(d.AuthService, d.JWTSecret, d.SecureCookies, roles...)
+	}
+	r.GET("/", d.Pages.Root)
+	r.GET("/login", d.Pages.Login)
+	r.GET("/kasir", page(kasir), d.Pages.Serve("kasir.html"))
+	r.GET("/kasir/menu", page(kasir), d.Pages.Serve("menu.html"))
+	r.GET("/kasir/akun", page(kasir), d.Pages.Serve("akun.html"))
+	// Kasir boleh melihat antrean dapur (hanya baca). Tombol status tetap khusus koki di server.
+	r.GET("/dapur", page(kasir, koki), d.Pages.Serve("dapur.html"))
 
+	r.GET("/healthz", d.Health.Healthz)
+	r.GET("/readyz", d.Health.Readyz)
 	r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
-	r.GET("/ws/orders", ws.ServeWS(hub))
-
+	// ---------------- API ----------------
 	api := r.Group("/api")
+	api.Use(middleware.Authenticate(d.JWTSecret), middleware.CSRF())
 	{
 		loginLimiter := middleware.NewRateLimiter(rate.Limit(0.2), 5)
-		api.POST("/auth/login", loginLimiter.Middleware(), authCtrl.Login)
-		api.POST("/auth/refresh", loginLimiter.Middleware(), authCtrl.Refresh)
+		api.POST("/auth/login", loginLimiter.Middleware(), d.Auth.Login)
 
-		protected := api.Group("")
-		protected.Use(middleware.AuthRequired(jwtSecret))
+		refreshLimiter := middleware.NewRateLimiter(rate.Limit(1), 10)
+		api.POST("/auth/refresh", refreshLimiter.Middleware(), d.Auth.Refresh)
+		api.POST("/auth/logout", d.Auth.Logout)
+
+		authed := api.Group("", middleware.RequireAuth())
+		authed.GET("/auth/me", d.Auth.Me)
+
+		// Pesanan: dapur membaca antrean dan mengubah status.
+		authed.GET("/orders", middleware.RequireRole(kasir, koki), d.Order.List)
+		authed.GET("/orders/:id", middleware.RequireRole(kasir, koki), d.Order.GetByID)
+		authed.PATCH("/orders/:id/status", middleware.RequireRole(koki), d.Order.UpdateStatus)
+
+		k := authed.Group("", middleware.RequireRole(kasir))
 		{
-			protected.GET("/auth/me", authCtrl.Me)
-			protected.POST("/auth/logout", authCtrl.Logout)
-			protected.GET("/orders", orderCtrl.List)
-			protected.GET("/orders/:id", orderCtrl.GetByID)
+			k.POST("/auth/password", d.Auth.ChangePassword)
+			k.GET("/users", d.Auth.ListKoki)
+			k.PUT("/users/:id/password", d.Auth.ResetPassword)
 
-			protected.POST("/orders", middleware.RequireRole("kasir"), orderCtrl.Create)
-			protected.DELETE("/orders/:id", middleware.RequireRole("kasir"), orderCtrl.Cancel)
+			k.POST("/orders", d.Order.Create)
+			k.DELETE("/orders/:id", d.Order.Cancel)
 
-			protected.PATCH("/orders/:id/status", middleware.RequireRole("koki"), orderCtrl.UpdateStatus)
+			k.GET("/menu", d.Menu.List)
+			k.POST("/menu", d.Menu.CreateMenu)
+			k.PUT("/menu/order", d.Menu.ReorderMenus)
+			k.GET("/menu/:id", d.Menu.GetMenu)
+			k.PATCH("/menu/:id", d.Menu.UpdateMenu)
+			k.DELETE("/menu/:id", d.Menu.DeleteMenu)
+			k.PATCH("/menu/:id/active", d.Menu.SetMenuActive)
+			k.POST("/menu/:id/variants", d.Menu.CreateVariant)
 
-			protected.GET("/menu", menuCtrl.List)
-			protected.GET("/menu/:id", menuCtrl.GetByID)
+			k.PATCH("/variants/:id", d.Menu.UpdateVariant)
+			k.DELETE("/variants/:id", d.Menu.DeleteVariant)
+			k.PATCH("/variants/:id/active", d.Menu.SetVariantActive)
 
-			protected.POST("/menu", middleware.RequireRole("kasir"), menuCtrl.Create)
-			protected.PATCH("/menu/:id", middleware.RequireRole("kasir"), menuCtrl.Update)
-			protected.DELETE("/menu/:id", middleware.RequireRole("kasir"), menuCtrl.Delete)
+			k.POST("/categories", d.Menu.CreateCategory)
+			k.PUT("/categories/order", d.Menu.ReorderCategories)
+			k.PATCH("/categories/:id", d.Menu.UpdateCategory)
+			k.DELETE("/categories/:id", d.Menu.DeleteCategory)
 
-			protected.GET("/reports/daily", middleware.RequireRole("kasir"), reportCtrl.Daily)
+			k.GET("/reports/daily", d.Report.Daily)
 		}
 	}
+
+	// Alamat yang tidak dikenal: API menjawab JSON, halaman diarahkan ke beranda peran.
+	r.NoRoute(func(c *gin.Context) {
+		if strings.HasPrefix(c.Request.URL.Path, "/api/") || c.Request.Method != http.MethodGet {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Alamat tidak ditemukan"})
+			return
+		}
+		c.Redirect(http.StatusFound, "/")
+	})
 
 	return r
 }

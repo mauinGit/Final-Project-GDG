@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pesanan Baru · Kedai Mang Robin</title>
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/app.js" defer></script>
+<script src="/assets/orders.js" defer></script>
+<script src="/assets/kasir.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <span class="brand">Kedai Mang Robin</span>
+  <nav>
+    <a href="/kasir" aria-current="page">Pesanan Baru</a>
+    <a href="/dapur">Antrean Dapur</a>
+    <a href="/kasir/menu">Kelola Menu</a>
+    <a href="/kasir/akun">Akun</a>
+  </nav>
+  <span class="spacer"></span>
+  <span class="who" data-user-name></span>
+  <button type="button" data-logout>Keluar</button>
+</header>
+
+<main>
+  <div class="order-layout">
+    <section>
+      <div class="page-title"><h1>Pesanan Baru</h1></div>
+      <div class="cat-tabs" id="catTabs" role="group" aria-label="Kategori menu"></div>
+      <div class="menu-grid" id="menuGrid"><p class="empty-state">Memuat menu…</p></div>
+    </section>
+
+    <aside class="panel cart" aria-label="Ringkasan pesanan">
+      <h2>Ringkasan</h2>
+      <div id="cartLines"></div>
+
+      <div class="field">
+        <label for="customer">Nama pelanggan / nomor meja</label>
+        <input id="customer" maxlength="100" placeholder="Contoh: Budi / Meja 3">
+      </div>
+
+      <div class="sum-row total"><span>Total</span><span class="num" id="total">Rp0</span></div>
+
+      <div class="field">
+        <label for="paid">Uang diterima (Rp)</label>
+        <input id="paid" type="number" inputmode="numeric" min="0" placeholder="0">
+      </div>
+      <div class="quick-cash" id="quickCash">
+        <button type="button" data-cash="exact">Uang pas</button>
+        <button type="button" data-cash="20000">20.000</button>
+        <button type="button" data-cash="50000">50.000</button>
+        <button type="button" data-cash="100000">100.000</button>
+      </div>
+      <div class="sum-row" id="changeRow"></div>
+
+      <p class="error-text" id="cartError" role="alert"></p>
+      <button type="button" class="btn-big" id="confirmBtn" disabled>Konfirmasi Pesanan</button>
+      <button type="button" class="btn-light" id="clearBtn">Kosongkan</button>
+    </aside>
+  </div>
+
+  <section class="panel">
+    <h2>Pesanan Aktif</h2>
+    <div class="order-grid" id="activeOrders"><p class="muted">Memuat…</p></div>
+  </section>
+
+  <section class="panel">
+    <h2>Penjualan Hari Ini</h2>
+    <div class="stats" id="stats"></div>
+  </section>
+</main>
+</body>
+</html>

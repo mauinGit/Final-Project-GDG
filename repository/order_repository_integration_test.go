@@ -13,8 +13,9 @@ import (
 func buatMenuUntukOrder(t *testing.T, repo *MenuRepository, nama string, harga int) *models.MenuItem {
 	t.Helper()
 
-	item := &models.MenuItem{Name: nama, Price: harga, Category: "makanan"}
-	if err := repo.Create(context.Background(), item); err != nil {
+	catID := seedCategory(t, repo, "Kategori "+nama)
+	item := &models.MenuItem{Name: nama, Price: harga, CategoryID: catID}
+	if err := repo.CreateMenu(context.Background(), item); err != nil {
 		t.Fatalf("gagal menyiapkan menu: %v", err)
 	}
 	return item

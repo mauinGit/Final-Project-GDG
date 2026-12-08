@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Masuk · Kedai Mang Robin</title>
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/app.js" defer></script>
+<script src="/assets/login.js" defer></script>
+</head>
+<body>
+<div class="login-page">
+  <form class="login-card" id="loginForm" novalidate>
+    <h1>Kedai Mang Robin</h1>
+    <p class="sub">Masuk untuk mulai mencatat pesanan.</p>
+
+    <div class="field">
+      <label for="username">Username</label>
+      <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+    </div>
+    <div class="field">
+      <label for="password">Kata sandi</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+    </div>
+
+    <label class="check">
+      <input type="checkbox" id="remember" checked>
+      Tetap masuk di perangkat ini
+    </label>
+    <p class="hint">Hilangkan centang jika memakai perangkat milik orang lain.</p>
+
+    <p class="error-text" id="loginError" role="alert"></p>
+    <button type="submit" class="btn-big" id="loginBtn">Masuk</button>
+  </form>
+</div>
+</body>
+</html>

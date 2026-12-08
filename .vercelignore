@@ -1,0 +1,13 @@
+# Hanya kode Go yang perlu diunggah ke Vercel.
+.env
+.env.*
+*.exe
+coverage.*
+PRD.md
+README.md
+docs/*.md
+.github
+dockerfile
+dockerfile.dev
+docker-compose*.yml
+.dockerignore

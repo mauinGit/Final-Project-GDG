@@ -1,5 +1,27 @@
 basePath: /api
 definitions:
+  controllers.activeRequest:
+    properties:
+      is_active:
+        type: boolean
+    required:
+    - is_active
+    type: object
+  controllers.categoryRequest:
+    properties:
+      name:
+        type: string
+    type: object
+  controllers.changePasswordRequest:
+    properties:
+      current_password:
+        type: string
+      new_password:
+        type: string
+    required:
+    - current_password
+    - new_password
+    type: object
   controllers.createOrderRequest:
     properties:
       amount_paid:
@@ -20,38 +42,69 @@ definitions:
     - items
     - payment_method
     type: object
+  controllers.loginRequest:
+    properties:
+      password:
+        type: string
+      remember:
+        type: boolean
+      username:
+        type: string
+    required:
+    - password
+    - username
+    type: object
+  controllers.menuOrderRequest:
+    properties:
+      category_id:
+        type: integer
+      ids:
+        items:
+          type: integer
+        type: array
+    required:
+    - category_id
+    - ids
+    type: object
   controllers.menuRequest:
     properties:
-      category:
-        type: string
-      image_url:
-        type: string
+      category_id:
+        type: integer
       name:
         type: string
       price:
         type: integer
-    required:
-    - category
-    - name
     type: object
   controllers.orderItemRequest:
     properties:
       menu_item_id:
         type: integer
       note:
+        maxLength: 200
         type: string
       quantity:
+        type: integer
+      variant_id:
         type: integer
     required:
     - menu_item_id
     - quantity
     type: object
-  controllers.refreshRequest:
+  controllers.orderRequest:
     properties:
-      refresh_token:
+      ids:
+        items:
+          type: integer
+        type: array
+    required:
+    - ids
+    type: object
+  controllers.resetPasswordRequest:
+    properties:
+      new_password:
         type: string
     required:
-    - refresh_token
+    - new_password
     type: object
   controllers.updateStatusRequest:
     properties:
@@ -59,6 +112,27 @@ definitions:
         type: string
     required:
     - status
+    type: object
+  controllers.variantRequest:
+    properties:
+      name:
+        type: string
+      price:
+        description: kosong/null = ikut harga menu
+        type: integer
+    type: object
+  models.Category:
+    properties:
+      id:
+        type: integer
+      menus:
+        items:
+          $ref: '#/definitions/models.MenuItem'
+        type: array
+      name:
+        type: string
+      sort_order:
+        type: integer
     type: object
   models.DailyReport:
     properties:
@@ -85,20 +159,42 @@ definitions:
     type: object
   models.MenuItem:
     properties:
-      category:
-        type: string
+      category_id:
+        type: integer
       created_at:
         type: string
       id:
         type: integer
-      image_url:
-        type: string
+      is_active:
+        type: boolean
       name:
         type: string
       price:
         type: integer
+      sort_order:
+        type: integer
       updated_at:
         type: string
+      variants:
+        items:
+          $ref: '#/definitions/models.MenuVariant'
+        type: array
+    type: object
+  models.MenuVariant:
+    properties:
+      id:
+        type: integer
+      is_active:
+        type: boolean
+      menu_item_id:
+        type: integer
+      name:
+        type: string
+      price:
+        description: nil berarti mengikuti harga menu
+        type: integer
+      sort_order:
+        type: integer
     type: object
   models.Order:
     properties:
@@ -147,6 +243,10 @@ definitions:
         type: integer
       quantity:
         type: integer
+      variant_id:
+        type: integer
+      variant_name:
+        type: string
     type: object
   models.OrderListResult:
     properties:
@@ -179,113 +279,206 @@ definitions:
       revenue:
         type: integer
     type: object
-host: localhost:8080
+  models.User:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: integer
+      name:
+        type: string
+      role:
+        type: string
+      username:
+        type: string
+    type: object
 info:
   contact: {}
   description: |-
-    REST API untuk sistem kasir dan antrean dapur.
-    Kasir membuat pesanan, koki memprosesnya secara realtime.
-  title: OrderFlow API
+    REST API sistem kasir dan antrean dapur Kedai Mang Robin Indralaya.
+    Autentikasi memakai cookie sesi; permintaan yang mengubah data wajib menyertakan header X-CSRF-Token.
+  title: Kasir Kedai Mang Robin API
   version: "1.0"
 paths:
-  /auth/logout:
+  /auth/login:
     post:
       consumes:
       - application/json
-      description: Mencabut refresh token sehingga tidak bisa dipakai lagi.
+      description: Memeriksa username dan kata sandi, lalu menulis cookie sesi (HttpOnly).
+        remember=true membuat sesi bertahan 30 hari.
       parameters:
-      - description: Refresh token yang dicabut
+      - description: Username dan kata sandi
         in: body
         name: request
         required: true
         schema:
-          $ref: '#/definitions/controllers.refreshRequest'
+          $ref: '#/definitions/controllers.loginRequest'
       produces:
       - application/json
       responses:
-        "204":
-          description: Berhasil keluar
-        "400":
-          description: Input tidak valid
+        "200":
+          description: role dan halaman tujuan
           schema:
-            additionalProperties:
-              type: string
+            additionalProperties: true
             type: object
         "401":
-          description: Token tidak valid
+          description: Username atau kata sandi salah
           schema:
             additionalProperties:
               type: string
             type: object
-      security:
-      - BearerAuth: []
-      summary: Keluar dari sesi
+      summary: Masuk
+      tags:
+      - auth
+  /auth/logout:
+    post:
+      description: Mencabut sesi di perangkat ini dan menghapus cookie.
+      responses:
+        "204":
+          description: Berhasil keluar
+      summary: Keluar
       tags:
       - auth
   /auth/me:
     get:
-      description: Mengembalikan identitas pemilik access token yang sedang dipakai.
       produces:
       - application/json
       responses:
         "200":
-          description: Data pengguna
+          description: OK
           schema:
-            additionalProperties: true
-            type: object
+            $ref: '#/definitions/models.User'
         "401":
-          description: Token tidak valid
+          description: Unauthorized
           schema:
             additionalProperties:
               type: string
             type: object
-        "404":
-          description: Pengguna tidak ditemukan
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      security:
-      - BearerAuth: []
-      summary: Info pengguna saat ini
+      summary: Pengguna saat ini
       tags:
       - auth
-  /auth/refresh:
+  /auth/password:
     post:
       consumes:
       - application/json
-      description: Menukar refresh token dengan pasangan token baru. Jika refresh
-        token yang sudah pernah dipakai dikirim ulang, seluruh sesi pengguna dicabut.
+      description: Setelah berhasil, semua sesi akun ini berakhir dan pengguna perlu
+        masuk lagi.
       parameters:
-      - description: Refresh token
+      - description: Kata sandi lama dan baru
         in: body
         name: request
         required: true
         schema:
-          $ref: '#/definitions/controllers.refreshRequest'
+          $ref: '#/definitions/controllers.changePasswordRequest'
+      responses:
+        "204":
+          description: No Content
+        "422":
+          description: Unprocessable Entity
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Ganti kata sandi sendiri
+      tags:
+      - auth
+  /auth/refresh:
+    post:
+      description: Menukar refresh token di cookie dengan pasangan token baru.
       produces:
       - application/json
       responses:
         "200":
-          description: Token baru diterbitkan
+          description: OK
           schema:
             additionalProperties: true
             type: object
-        "400":
-          description: Input tidak valid
-          schema:
-            additionalProperties:
-              type: string
-            type: object
         "401":
-          description: Token tidak valid, kedaluwarsa, atau sesi dicabut
+          description: Sesi tidak berlaku
           schema:
             additionalProperties:
               type: string
             type: object
-      summary: Perbarui access token
+      summary: Perbarui sesi
       tags:
       - auth
+  /categories:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Nama kategori
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.categoryRequest'
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.Category'
+      summary: Tambah kategori
+      tags:
+      - menu
+  /categories/{id}:
+    delete:
+      description: Ditolak jika kategori masih berisi menu.
+      parameters:
+      - description: ID kategori
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "409":
+          description: Conflict
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Hapus kategori
+      tags:
+      - menu
+    patch:
+      parameters:
+      - description: ID kategori
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Nama kategori
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.categoryRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Category'
+      summary: Ubah nama kategori
+      tags:
+      - menu
+  /categories/order:
+    put:
+      description: ids berisi semua ID kategori dalam urutan baru.
+      parameters:
+      - description: Urutan baru
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.orderRequest'
+      responses:
+        "204":
+          description: No Content
+      summary: Simpan urutan kategori
+      tags:
+      - menu
   /healthz:
     get:
       description: Menandakan proses aplikasi berjalan. Tidak menyentuh database.
@@ -303,13 +496,13 @@ paths:
       - health
   /menu:
     get:
-      description: Menampilkan seluruh menu, bisa disaring per kategori. Kasir dan
-        koki sama-sama boleh mengakses.
+      description: Kategori terurut beserta menu dan variannya. Tanpa ?all=1 hanya
+        menu dan varian aktif (untuk halaman pesanan).
       parameters:
-      - description: Saring berdasarkan kategori
+      - description: 1 = sertakan menu dan varian nonaktif
         in: query
-        name: category
-        type: string
+        name: all
+        type: integer
       produces:
       - application/json
       responses:
@@ -317,24 +510,12 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/models.MenuItem'
+              $ref: '#/definitions/models.Category'
             type: array
-        "401":
-          description: Token tidak valid
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      security:
-      - BearerAuth: []
-      summary: Daftar menu
+      summary: Daftar menu per kategori
       tags:
       - menu
     post:
-      consumes:
-      - application/json
-      description: Hanya kasir yang boleh menambah menu. Nama menu unik tanpa peduli
-        huruf besar-kecil.
       parameters:
       - description: Data menu
         in: body
@@ -342,83 +523,26 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/controllers.menuRequest'
-      produces:
-      - application/json
       responses:
         "201":
           description: Created
           schema:
             $ref: '#/definitions/models.MenuItem'
-        "401":
-          description: Token tidak valid
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "403":
-          description: Bukan kasir
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "409":
-          description: Nama menu sudah dipakai
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "422":
-          description: Data tidak valid
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      security:
-      - BearerAuth: []
-      summary: Tambah menu baru
+      summary: Tambah menu
       tags:
       - menu
   /menu/{id}:
     delete:
-      description: Menu yang sudah pernah dipesan tidak bisa dihapus demi menjaga
-        riwayat transaksi.
+      description: 'Soft delete: menu hilang dari daftar, riwayat pesanan tetap utuh.'
       parameters:
       - description: ID menu
         in: path
         name: id
         required: true
         type: integer
-      produces:
-      - application/json
       responses:
         "204":
-          description: Berhasil dihapus
-        "400":
-          description: ID tidak valid
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "403":
-          description: Bukan kasir
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "404":
-          description: Menu tidak ditemukan
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "409":
-          description: Menu sudah pernah dipesan
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      security:
-      - BearerAuth: []
+          description: No Content
       summary: Hapus menu
       tags:
       - menu
@@ -429,40 +553,15 @@ paths:
         name: id
         required: true
         type: integer
-      produces:
-      - application/json
       responses:
         "200":
           description: OK
           schema:
             $ref: '#/definitions/models.MenuItem'
-        "400":
-          description: ID tidak valid
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "401":
-          description: Token tidak valid
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "404":
-          description: Menu tidak ditemukan
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      security:
-      - BearerAuth: []
-      summary: Detail satu menu
+      summary: Detail menu
       tags:
       - menu
     patch:
-      consumes:
-      - application/json
-      description: Hanya kasir yang boleh mengubah menu.
       parameters:
       - description: ID menu
         in: path
@@ -475,46 +574,69 @@ paths:
         required: true
         schema:
           $ref: '#/definitions/controllers.menuRequest'
-      produces:
-      - application/json
       responses:
         "200":
           description: OK
           schema:
             $ref: '#/definitions/models.MenuItem'
-        "400":
-          description: ID atau input tidak valid
+      summary: Ubah menu
+      tags:
+      - menu
+  /menu/{id}/active:
+    patch:
+      parameters:
+      - description: ID menu
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Status aktif
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.activeRequest'
+      responses:
+        "204":
+          description: No Content
+      summary: Aktifkan atau nonaktifkan menu
+      tags:
+      - menu
+  /menu/{id}/variants:
+    post:
+      parameters:
+      - description: ID menu
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Data varian
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.variantRequest'
+      responses:
+        "201":
+          description: Created
           schema:
-            additionalProperties:
-              type: string
-            type: object
-        "403":
-          description: Bukan kasir
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "404":
-          description: Menu tidak ditemukan
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "409":
-          description: Nama menu sudah dipakai
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "422":
-          description: Data tidak valid
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      security:
-      - BearerAuth: []
-      summary: Ubah data menu
+            $ref: '#/definitions/models.MenuVariant'
+      summary: Tambah varian menu
+      tags:
+      - menu
+  /menu/order:
+    put:
+      parameters:
+      - description: Kategori dan urutan baru
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.menuOrderRequest'
+      responses:
+        "204":
+          description: No Content
+      summary: Simpan urutan menu dalam satu kategori
       tags:
       - menu
   /orders:
@@ -535,6 +657,11 @@ paths:
         in: query
         name: date
         type: string
+      - description: 1 = hanya Menunggu dan Sedang Dimasak, urut dari yang paling
+          lama
+        in: query
+        name: active
+        type: integer
       - default: 1
         description: Halaman, mulai dari 1
         in: query
@@ -802,10 +929,101 @@ paths:
       summary: Laporan penjualan harian
       tags:
       - report
-securityDefinitions:
-  BearerAuth:
-    description: 'Masukkan token dengan format: Bearer {token}'
-    in: header
-    name: Authorization
-    type: apiKey
+  /users:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.User'
+            type: array
+      summary: Daftar akun Koki
+      tags:
+      - users
+  /users/{id}/password:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID akun Koki
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Kata sandi baru
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.resetPasswordRequest'
+      responses:
+        "204":
+          description: No Content
+        "403":
+          description: Bukan akun Koki
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Atur ulang kata sandi akun Koki
+      tags:
+      - users
+  /variants/{id}:
+    delete:
+      parameters:
+      - description: ID varian
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+      summary: Hapus varian
+      tags:
+      - menu
+    patch:
+      parameters:
+      - description: ID varian
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Data varian
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.variantRequest'
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.MenuVariant'
+      summary: Ubah varian
+      tags:
+      - menu
+  /variants/{id}/active:
+    patch:
+      parameters:
+      - description: ID varian
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Status aktif
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.activeRequest'
+      responses:
+        "204":
+          description: No Content
+      summary: Aktifkan atau nonaktifkan varian
+      tags:
+      - menu
 swagger: "2.0"
