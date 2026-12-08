@@ -1,5 +1,5 @@
 // Package app merakit seluruh aplikasi menjadi satu http.Handler.
-// Dipakai oleh main.go (server lokal) dan api/index.go (fungsi Vercel).
+// Dipakai oleh main.go, baik saat jalan lokal maupun di Vercel.
 package app
 
 import (

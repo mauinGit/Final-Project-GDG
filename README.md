@@ -104,7 +104,7 @@ Buka `http://localhost:8080`. Migrasi, akun awal, dan contoh menu dibuat otomati
 ## Deploy ke Vercel (uji coba)
 
 1. Siapkan database PostgreSQL terkelola (mis. Neon atau Supabase) dan salin connection string-nya.
-2. Import repo ini di Vercel. Tidak perlu build command; `vercel.json` sudah mengarahkan semua path ke `api/index.go`.
+2. Import repo ini di Vercel. Tidak perlu build command; Vercel menjalankan `main.go` sebagai server dan mengisi `PORT` sendiri; jangan tambahkan `rewrites` di `vercel.json`.
 3. Isi Environment Variables:
 
    | Variabel | Nilai |
@@ -157,7 +157,6 @@ Akun awal hanya dibuat bila belum ada akun dengan peran tersebut, jadi mengganti
 
 ```
 ├── main.go          # Server lokal + graceful shutdown
-├── api/index.go     # Entry point serverless Vercel
 ├── app/             # Merangkai config, database, migrasi, dan router
 ├── config/          # Membaca & memvalidasi environment variable
 ├── database/        # Koneksi, runner migrasi, seed
