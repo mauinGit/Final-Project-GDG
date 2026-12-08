@@ -35,10 +35,16 @@ Ada dua peran: **kasir** dan **koki**. Masing-masing login dengan username dan l
 
 | Halaman | Peran | Isi |
 |---|---|---|
-| `/kasir` | Kasir | Pilih menu per kategori, pilih varian, catatan per item, uang diterima + kembalian, konfirmasi pesanan, daftar pesanan aktif |
+| `/kasir` | Kasir | Ringkasan hari ini, pesanan **Di Tempat** atau **Pesanan Grab**, varian, catatan per item, uang diterima + kembalian, konfirmasi, cetak struk, ubah/batalkan pesanan yang masih Menunggu |
+| `/kasir/riwayat` | Kasir | Cari nomor pesanan atau Kode Grab, filter tanggal/sumber/status, cetak ulang struk |
+| `/kasir/pengeluaran` | Kasir | Catat, ubah, hapus pengeluaran (Bahan Baku, Operasional, Lainnya) |
+| `/kasir/laporan` | Kasir | Laporan harian & bulanan: pemasukan Di Tempat vs Grab, pengeluaran, laba/rugi, menu terlaris, unduh CSV |
 | `/kasir/menu` | Kasir | Kelola kategori, menu, varian, tandai habis, atur urutan |
 | `/kasir/akun` | Kasir | Ganti kata sandi sendiri, reset kata sandi koki |
-| `/dapur` | Koki (kasir hanya melihat) | Antrean FIFO, tombol **Mulai Masak** dan **Selesai** |
+| `/dapur` | Koki (kasir hanya melihat) | Antrean FIFO dengan label GRAB, bunyi + sorotan pesanan baru, tombol **Mulai Masak** / **Selesai**, **Batalkan langkah** (60 detik), Selesai Hari Ini |
+| `/struk/:id` | Kasir | Struk 58 mm siap cetak |
+
+Di laptop navigasi ada di sidebar kiri; di HP dan tablet tegak pindah ke bottom bar.
 
 Halaman dapur memeriksa pesanan baru setiap 2 detik dan halaman kasir setiap 3 detik, tanpa perlu reload. Polling dipakai karena Vercel tidak mendukung WebSocket.
 
@@ -47,10 +53,12 @@ Status pesanan mengikuti alur yang dijaga server:
 ```
 pending ──▶ cooking ──▶ done
    │
-   └──▶ cancelled     (hanya kasir, hanya saat masih pending)
+   └──▶ cancelled     (hanya kasir, wajib alasan, hanya saat masih pending)
 ```
 
-Perubahan di luar alur itu ditolak.
+Perubahan di luar alur itu ditolak. Satu-satunya langkah mundur adalah **Batalkan langkah** oleh koki, maksimal 60 detik setelah salah tekan. Pesanan hanya bisa diubah selama masih Menunggu.
+
+Pemasukan dihitung langsung dari pesanan yang tidak dibatalkan; pengeluaran dicatat manual. Laba/rugi = pemasukan − pengeluaran. Koki tidak pernah menerima data uang dari API.
 
 ---
 
@@ -71,6 +79,10 @@ Perubahan di luar alur itu ditolak.
 **Zona waktu WIB di semua lapisan.** Aplikasi dan sesi database memakai `Asia/Jakarta`, sehingga nomor antrean dan laporan harian berganti tepat tengah malam WIB.
 
 **Migrasi + seed aman untuk serverless.** Dijalankan saat start dalam satu transaksi dengan advisory lock PostgreSQL, sehingga beberapa instance yang start bersamaan tidak bentrok.
+
+**Nomor antrean aman dari tabrakan.** Nomor dibagikan di bawah advisory lock per transaksi dan dijaga indeks unik `(order_date, queue_number)`. Kode Pesanan Grab dijaga indeks unik di database (tidak membedakan huruf besar/kecil), bukan hanya dicek di aplikasi.
+
+**Foto menu disimpan di database.** Vercel tidak punya penyimpanan file permanen, jadi foto diperkecil dulu di browser (± 640 px) lalu disimpan sebagai `BYTEA`. URL foto memuat versi (`?v=`), sehingga browser boleh menyimpannya lama tanpa salah tampil. Menu tanpa foto memakai gambar bawaan kategori (ayam goreng, botol, atau kentang goreng).
 
 **Semua aset ikut di dalam binary** (`go:embed`): halaman, CSS/JS, dan file migrasi. Satu binary sudah cukup untuk dijalankan, baik lokal maupun di Vercel.
 
@@ -106,8 +118,19 @@ Buka `http://localhost:8080`. Migrasi, akun awal, dan contoh menu dibuat otomati
 
 4. Deploy. Request pertama sedikit lebih lambat karena menjalankan migrasi.
 5. **Ganti kata sandi kedua akun** lewat halaman Akun sebelum dipakai di kedai.
+6. **Aktifkan backup database** di penyedia (Neon dan Supabase punya backup harian / point-in-time restore). Data pesanan dan keuangan hanya ada di sana.
 
 > Docker (`dockerfile`, `docker-compose*.yml`) masih ada di repo tetapi tidak dipakai untuk tahap uji coba dan tidak dirawat.
+
+---
+
+## Mencetak struk
+
+Struk adalah halaman web berukuran 58 mm yang dicetak lewat dialog cetak browser.
+
+- Di pengaturan cetak, pilih printer thermal, ukuran kertas 58 mm, margin **Tidak ada**, dan matikan **Header dan footer**.
+- Tablet Android + printer Bluetooth: pasang aplikasi printer seperti **RawBT**, lalu pilih RawBT sebagai printer di dialog cetak Chrome.
+- Struk bisa dicetak ulang dari daftar pesanan di halaman kasir atau dari Riwayat.
 
 ---
 
@@ -162,7 +185,7 @@ Akun awal hanya dibuat bila belum ada akun dengan peran tersebut, jadi mengganti
 go test ./...
 ```
 
-**Integration & feature test** memakai PostgreSQL sungguhan: SQL, constraint, migrasi, serta alur HTTP lengkap (login per peran, redirect halaman, RBAC API, CSRF, sesi, kelola menu). Tanpa `TEST_DATABASE_URL`, testcontainers menyalakan PostgreSQL di Docker.
+**Integration & feature test** memakai PostgreSQL sungguhan: SQL, constraint, migrasi, serta alur HTTP lengkap (login per peran, redirect halaman, RBAC API, CSRF, sesi, kelola menu, pesanan Di Tempat & Grab, ubah/batal, batalkan langkah, laporan, pengeluaran, skenario UAT). Tanpa `TEST_DATABASE_URL`, testcontainers menyalakan PostgreSQL di Docker.
 
 ```bash
 # Dengan database yang sudah ada (skema public akan DIHAPUS dan dibuat ulang)
@@ -190,17 +213,24 @@ Ringkasan endpoint (semua di bawah `/api`):
 | `GET` | `/auth/me` | Kasir, Koki |
 | `POST` | `/auth/password` | Kasir |
 | `GET` | `/users` · `PUT /users/{id}/password` | Kasir (reset koki) |
-| `GET` | `/orders`, `/orders/{id}` | Kasir, Koki |
-| `POST` · `DELETE` | `/orders` · `/orders/{id}` | Kasir |
+| `GET` | `/orders`, `/orders/{id}` | Kasir, Koki (koki tanpa data uang) |
+| `POST` | `/orders` | Kasir |
+| `PUT` | `/orders/{id}` (ubah, hanya Menunggu) | Kasir |
+| `POST` | `/orders/{id}/cancel` (wajib alasan) | Kasir |
 | `PATCH` | `/orders/{id}/status` | Koki |
+| `POST` | `/orders/{id}/undo` (≤ 60 detik) | Koki |
 | `GET` · `POST` | `/menu` | Kasir |
 | `GET` · `PATCH` · `DELETE` | `/menu/{id}` | Kasir |
 | `PATCH` | `/menu/{id}/active` | Kasir |
 | `PUT` | `/menu/order` | Kasir |
 | `POST` | `/menu/{id}/variants` | Kasir |
+| `GET` · `PUT` · `DELETE` | `/menu/{id}/image` (foto opsional, multipart `image`, maks. 1 MB) | Kasir |
 | `PATCH` · `DELETE` | `/variants/{id}` · `PATCH /variants/{id}/active` | Kasir |
 | `POST` · `PATCH` · `DELETE` | `/categories` · `/categories/{id}` · `PUT /categories/order` | Kasir |
-| `GET` | `/reports/daily` | Kasir |
+| `GET` | `/reports/daily`, `/reports/monthly` | Kasir |
+| `GET` | `/reports/daily/export`, `/reports/monthly/export` (CSV) | Kasir |
+| `GET` · `POST` | `/expenses` | Kasir |
+| `PATCH` · `DELETE` | `/expenses/{id}` | Kasir |
 
 Request yang mengubah data dari browser wajib membawa header `X-CSRF-Token` berisi nilai cookie `of_csrf`. Login hanya mengirim token lewat cookie, tidak di body response.
 

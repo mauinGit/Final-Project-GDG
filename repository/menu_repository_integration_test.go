@@ -105,7 +105,7 @@ func TestMenuRepository_SoftDeleteMenjagaRiwayat(t *testing.T) {
 	menuRepo.CreateMenu(ctx, menu)
 
 	order, err := orderRepo.Create(ctx, &models.Order{
-		QueueNumber: 1, CustomerName: "Budi", Status: models.StatusPending,
+		Source: models.SourceDineIn, CustomerName: "Budi", Status: models.StatusPending,
 		Subtotal: 5000, Total: 5000, PaymentMethod: models.PaymentCash, AmountPaid: 5000,
 		Items: []models.OrderItem{{MenuItemID: menu.ID, MenuName: menu.Name, Quantity: 1, PriceAtOrder: 5000}},
 	})

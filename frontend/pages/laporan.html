@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laporan Keuangan · Kedai Mang Robin</title>
+<link rel="stylesheet" href="/assets/app.css">
+<script src="/assets/icons.js" defer></script>
+<script src="/assets/app.js" defer></script>
+<script src="/assets/laporan.js" defer></script>
+</head>
+<body data-role="kasir">
+<main>
+  <div class="page-title"><h1>Laporan Keuangan</h1></div>
+
+  <div class="tabs" role="group" aria-label="Jenis laporan">
+    <button type="button" data-tab="daily" aria-pressed="true">Harian</button>
+    <button type="button" data-tab="monthly" aria-pressed="false">Bulanan</button>
+  </div>
+
+  <div class="toolbar">
+    <div class="field" id="dateField">
+      <label for="date">Tanggal</label>
+      <input id="date" type="date">
+    </div>
+    <div class="field hidden" id="monthField">
+      <label for="month">Bulan</label>
+      <input id="month" type="month">
+    </div>
+    <a class="btn btn-light" id="exportBtn" href="#" download><i data-icon="download"></i>Unduh Excel (CSV)</a>
+  </div>
+
+  <section class="panel">
+    <h2 id="periodTitle"></h2>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <div class="report-grid">
+    <section class="panel" id="incomePanel"></section>
+    <section class="panel" id="expensePanel"></section>
+    <section class="panel" id="topPanel"></section>
+  </div>
+
+  <section class="panel hidden" id="daysPanel">
+    <h2>Rincian per Hari</h2>
+    <div class="table-wrap" id="daysTable"></div>
+  </section>
+</main>
+</body>
+</html>

@@ -7,8 +7,17 @@ definitions:
     required:
     - is_active
     type: object
+  controllers.cancelRequest:
+    properties:
+      reason:
+        type: string
+    type: object
   controllers.categoryRequest:
     properties:
+      icon:
+        description: makanan | minuman | snack; kosong = ditebak dari nama
+        example: makanan
+        type: string
       name:
         type: string
     type: object
@@ -22,25 +31,20 @@ definitions:
     - current_password
     - new_password
     type: object
-  controllers.createOrderRequest:
+  controllers.expenseRequest:
     properties:
-      amount_paid:
+      amount:
         type: integer
-      customer_name:
+      category:
+        description: 'Category: bahan_baku, operasional, atau lainnya.'
         type: string
-      discount:
-        type: integer
-      items:
-        items:
-          $ref: '#/definitions/controllers.orderItemRequest'
-        minItems: 1
-        type: array
-      payment_method:
+      description:
+        type: string
+      expense_date:
+        description: 'Date: YYYY-MM-DD, kosong berarti hari ini.'
         type: string
     required:
-    - customer_name
-    - items
-    - payment_method
+    - category
     type: object
   controllers.loginRequest:
     properties:
@@ -83,12 +87,41 @@ definitions:
         maxLength: 200
         type: string
       quantity:
+        maximum: 999
         type: integer
       variant_id:
         type: integer
     required:
     - menu_item_id
     - quantity
+    type: object
+  controllers.orderPayload:
+    properties:
+      amount_paid:
+        description: 'AmountPaid: uang tunai yang diterima, wajib untuk pesanan di
+          tempat.'
+        type: integer
+      customer_name:
+        maxLength: 100
+        type: string
+      grab_order_id:
+        maxLength: 50
+        type: string
+      grab_total:
+        description: 'GrabTotal: total sesuai aplikasi Grab, opsional. Kosong berarti
+          dihitung dari harga menu.'
+        type: integer
+      items:
+        items:
+          $ref: '#/definitions/controllers.orderItemRequest'
+        maxItems: 100
+        minItems: 1
+        type: array
+      source:
+        description: 'Source: "dine_in" (default) atau "grab".'
+        type: string
+    required:
+    - items
     type: object
   controllers.orderRequest:
     properties:
@@ -123,6 +156,8 @@ definitions:
     type: object
   models.Category:
     properties:
+      icon:
+        type: string
       id:
         type: integer
       menus:
@@ -138,24 +173,118 @@ definitions:
     properties:
       cancelled_orders:
         type: integer
-      cash_revenue:
-        type: integer
       date:
         type: string
-      gross_revenue:
+      expenses:
         type: integer
-      net_revenue:
+      expenses_by_category:
+        additionalProperties:
+          type: integer
+        type: object
+      income:
         type: integer
-      non_cash_revenue:
+      income_dine_in:
+        type: integer
+      income_grab:
+        type: integer
+      orders_dine_in:
+        type: integer
+      orders_grab:
+        type: integer
+      profit:
         type: integer
       top_items:
         items:
           $ref: '#/definitions/models.TopItem'
         type: array
-      total_discount:
+      total_orders:
+        type: integer
+    type: object
+  models.DaySummary:
+    properties:
+      date:
+        type: string
+      expenses:
+        type: integer
+      income:
+        type: integer
+      income_dine_in:
+        type: integer
+      income_grab:
+        type: integer
+      orders_dine_in:
+        type: integer
+      orders_grab:
+        type: integer
+      profit:
         type: integer
       total_orders:
         type: integer
+    type: object
+  models.Expense:
+    properties:
+      amount:
+        type: integer
+      category:
+        type: string
+      created_at:
+        type: string
+      description:
+        type: string
+      expense_date:
+        type: string
+      id:
+        type: integer
+      updated_at:
+        type: string
+      user_id:
+        type: integer
+    type: object
+  models.KitchenItem:
+    properties:
+      id:
+        type: integer
+      menu_name:
+        type: string
+      note:
+        type: string
+      quantity:
+        type: integer
+      variant_name:
+        type: string
+    type: object
+  models.KitchenOrder:
+    properties:
+      confirmed_at:
+        type: string
+      cooking_at:
+        type: string
+      created_at:
+        type: string
+      customer_name:
+        type: string
+      done_at:
+        type: string
+      grab_order_id:
+        type: string
+      id:
+        type: integer
+      is_edited:
+        type: boolean
+      items:
+        items:
+          $ref: '#/definitions/models.KitchenItem'
+        type: array
+      order_date:
+        type: string
+      queue_number:
+        type: integer
+      source:
+        type: string
+      status:
+        type: string
+      updated_at:
+        type: string
     type: object
   models.MenuItem:
     properties:
@@ -165,6 +294,9 @@ definitions:
         type: string
       id:
         type: integer
+      image_url:
+        description: nil bila belum ada foto
+        type: string
       is_active:
         type: boolean
       name:
@@ -196,28 +328,69 @@ definitions:
       sort_order:
         type: integer
     type: object
+  models.MonthlyReport:
+    properties:
+      cancelled_orders:
+        type: integer
+      days:
+        items:
+          $ref: '#/definitions/models.DaySummary'
+        type: array
+      expenses_by_category:
+        additionalProperties:
+          type: integer
+        type: object
+      month:
+        type: string
+      top_items:
+        items:
+          $ref: '#/definitions/models.TopItem'
+        type: array
+      total:
+        $ref: '#/definitions/models.DaySummary'
+    type: object
   models.Order:
     properties:
       amount_paid:
         type: integer
+      cancel_reason:
+        type: string
+      cancelled_at:
+        type: string
+      cashier_id:
+        type: integer
       change_amount:
         type: integer
+      confirmed_at:
+        type: string
+      cooking_at:
+        type: string
       created_at:
         type: string
       customer_name:
         type: string
       discount:
         type: integer
+      done_at:
+        type: string
+      grab_order_id:
+        type: string
       id:
         type: integer
+      is_edited:
+        type: boolean
       items:
         items:
           $ref: '#/definitions/models.OrderItem'
         type: array
+      order_date:
+        type: string
       payment_method:
         type: string
       queue_number:
         type: integer
+      source:
+        type: string
       status:
         type: string
       subtotal:
@@ -278,6 +451,8 @@ definitions:
         type: integer
       revenue:
         type: integer
+      variant_name:
+        type: string
     type: object
   models.User:
     properties:
@@ -479,6 +654,108 @@ paths:
       summary: Simpan urutan kategori
       tags:
       - menu
+  /expenses:
+    get:
+      description: 'Satu hari (date) atau satu bulan (month). Tanpa parameter: hari
+        ini.'
+      parameters:
+      - description: YYYY-MM-DD
+        in: query
+        name: date
+        type: string
+      - description: YYYY-MM
+        in: query
+        name: month
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.Expense'
+            type: array
+      summary: Daftar pengeluaran
+      tags:
+      - expense
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Pengeluaran
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.expenseRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/models.Expense'
+        "422":
+          description: Isian tidak valid
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Catat pengeluaran
+      tags:
+      - expense
+  /expenses/{id}:
+    delete:
+      parameters:
+      - description: ID pengeluaran
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Tidak ditemukan
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Hapus pengeluaran
+      tags:
+      - expense
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: ID pengeluaran
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Pengeluaran
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.expenseRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Expense'
+        "404":
+          description: Tidak ditemukan
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Ubah pengeluaran
+      tags:
+      - expense
   /healthz:
     get:
       description: Menandakan proses aplikasi berjalan. Tidak menyentuh database.
@@ -602,6 +879,76 @@ paths:
       summary: Aktifkan atau nonaktifkan menu
       tags:
       - menu
+  /menu/{id}/image:
+    delete:
+      parameters:
+      - description: ID menu
+        in: path
+        name: id
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+      summary: Hapus foto menu (kembali memakai ikon kategori)
+      tags:
+      - menu
+    get:
+      parameters:
+      - description: ID menu
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - image/jpeg
+      - image/png
+      - image/webp
+      responses:
+        "200":
+          description: OK
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Foto menu
+      tags:
+      - menu
+    put:
+      consumes:
+      - multipart/form-data
+      description: 'Multipart field "image": JPG, PNG, atau WebP, maksimal 1 MB.'
+      parameters:
+      - description: ID menu
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Foto menu
+        in: formData
+        name: image
+        required: true
+        type: file
+      responses:
+        "204":
+          description: No Content
+        "404":
+          description: Not Found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "422":
+          description: Unprocessable Entity
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Pasang atau ganti foto menu
+      tags:
+      - menu
   /menu/{id}/variants:
     post:
       parameters:
@@ -641,8 +988,8 @@ paths:
       - menu
   /orders:
     get:
-      description: Menampilkan pesanan dengan halaman. Bisa disaring per status dan
-        per tanggal. Terurut dari yang terbaru.
+      description: Pesanan berhalaman, terbaru di atas. Koki menerima data tanpa nominal
+        uang.
       parameters:
       - description: Saring status
         enum:
@@ -653,9 +1000,20 @@ paths:
         in: query
         name: status
         type: string
-      - description: Saring tanggal, format YYYY-MM-DD
+      - description: Tanggal pesanan (WIB), format YYYY-MM-DD
         in: query
         name: date
+        type: string
+      - description: Sumber
+        enum:
+        - dine_in
+        - grab
+        in: query
+        name: source
+        type: string
+      - description: 'Cari nomor pesanan (12 atau #012) atau Kode Pesanan Grab'
+        in: query
+        name: q
         type: string
       - description: 1 = hanya Menunggu dan Sedang Dimasak, urut dari yang paling
           lama
@@ -679,36 +1037,28 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/models.OrderListResult'
-        "401":
-          description: Token tidak valid
-          schema:
-            additionalProperties:
-              type: string
-            type: object
         "422":
-          description: Status atau tanggal tidak valid
+          description: Filter tidak valid
           schema:
             additionalProperties:
               type: string
             type: object
-      security:
-      - BearerAuth: []
       summary: Daftar pesanan
       tags:
       - order
     post:
       consumes:
       - application/json
-      description: Kasir membuat pesanan. Nama dan harga item diambil otomatis dari
-        data menu, bukan dari input. Nomor antrean dihitung otomatis dan direset setiap
-        hari.
+      description: 'Kasir membuat pesanan di tempat (tunai) atau pesanan Grab. Nama
+        dan harga item diambil dari data menu. Nomor pesanan otomatis dan mulai lagi
+        dari #001 setiap hari (WIB).'
       parameters:
       - description: Data pesanan
         in: body
         name: request
         required: true
         schema:
-          $ref: '#/definitions/controllers.createOrderRequest'
+          $ref: '#/definitions/controllers.orderPayload'
       produces:
       - application/json
       responses:
@@ -728,63 +1078,22 @@ paths:
             additionalProperties:
               type: string
             type: object
-        "422":
-          description: Menu tidak ada, diskon melebihi subtotal, atau uang kurang
+        "409":
+          description: Kode pesanan Grab sudah dipakai
           schema:
             additionalProperties:
               type: string
             type: object
-      security:
-      - BearerAuth: []
+        "422":
+          description: Menu tidak tersedia atau uang kurang
+          schema:
+            additionalProperties:
+              type: string
+            type: object
       summary: Buat pesanan baru
       tags:
       - order
   /orders/{id}:
-    delete:
-      description: Hanya kasir yang boleh membatalkan, dan hanya selama pesanan masih
-        berstatus pending.
-      parameters:
-      - description: ID pesanan
-        in: path
-        name: id
-        required: true
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/models.Order'
-        "400":
-          description: ID tidak valid
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "403":
-          description: Bukan kasir
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "404":
-          description: Pesanan tidak ditemukan
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "409":
-          description: Pesanan sudah tidak bisa dibatalkan
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      security:
-      - BearerAuth: []
-      summary: Batalkan pesanan
-      tags:
-      - order
     get:
       parameters:
       - description: ID pesanan
@@ -799,29 +1108,112 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/models.Order'
-        "400":
-          description: ID tidak valid
-          schema:
-            additionalProperties:
-              type: string
-            type: object
         "404":
           description: Pesanan tidak ditemukan
           schema:
             additionalProperties:
               type: string
             type: object
-      security:
-      - BearerAuth: []
       summary: Detail satu pesanan
+      tags:
+      - order
+    put:
+      consumes:
+      - application/json
+      description: Kasir mengubah item, catatan, atau nama selama pesanan masih Menunggu.
+        Pesanan ditandai "Diubah" di dapur. Sumber pesanan tidak bisa diganti.
+      parameters:
+      - description: ID pesanan
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Isi pesanan yang baru
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.orderPayload'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Order'
+        "404":
+          description: Pesanan tidak ditemukan
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Pesanan sudah dimasak atau kode Grab dipakai
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "422":
+          description: Isi pesanan tidak valid
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Ubah pesanan
+      tags:
+      - order
+  /orders/{id}/cancel:
+    post:
+      consumes:
+      - application/json
+      description: Khusus kasir, hanya selama pesanan masih Menunggu, wajib dengan
+        alasan. Pesanan batal tidak dihitung sebagai pemasukan.
+      parameters:
+      - description: ID pesanan
+        in: path
+        name: id
+        required: true
+        type: integer
+      - description: Alasan batal
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/controllers.cancelRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Order'
+        "404":
+          description: Pesanan tidak ditemukan
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Pesanan sudah dimasak
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "422":
+          description: Alasan kosong
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Batalkan pesanan
       tags:
       - order
   /orders/{id}/status:
     patch:
       consumes:
       - application/json
-      description: 'Hanya koki yang boleh mengubah status. Alur yang diizinkan: pending
-        ke cooking, lalu cooking ke done. Perubahan di luar alur itu ditolak.'
+      description: 'Khusus koki: pending ke cooking, lalu cooking ke done. Tidak bisa
+        dilompati atau dimundurkan.'
       parameters:
       - description: ID pesanan
         in: path
@@ -840,21 +1232,9 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/models.Order'
-        "400":
-          description: ID atau status tidak dikenal
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "403":
-          description: Bukan koki
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "404":
-          description: Pesanan tidak ditemukan
+            $ref: '#/definitions/models.KitchenOrder'
+        "409":
+          description: Status sudah diubah orang lain
           schema:
             additionalProperties:
               type: string
@@ -865,9 +1245,34 @@ paths:
             additionalProperties:
               type: string
             type: object
-      security:
-      - BearerAuth: []
       summary: Ubah status pesanan
+      tags:
+      - order
+  /orders/{id}/undo:
+    post:
+      description: 'Khusus koki: mengembalikan status satu langkah (Sedang Dimasak
+        → Menunggu, atau Selesai → Sedang Dimasak) paling lama 60 detik setelah tombol
+        ditekan.'
+      parameters:
+      - description: ID pesanan
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.KitchenOrder'
+        "409":
+          description: Batas waktu sudah lewat
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Batalkan langkah
       tags:
       - order
   /readyz:
@@ -892,16 +1297,16 @@ paths:
       - health
   /reports/daily:
     get:
-      description: Ringkasan penjualan untuk satu tanggal. Pesanan yang dibatalkan
-        tetap dihitung sebagai aktivitas, tetapi tidak masuk perhitungan omzet. Hanya
-        kasir yang boleh mengakses.
+      description: Pemasukan (dipisah Di Tempat dan Grab), pengeluaran, laba/rugi,
+        jumlah pesanan, dan menu terlaris untuk satu tanggal (WIB). Pesanan batal
+        tidak dihitung.
       parameters:
-      - description: Tanggal laporan, format YYYY-MM-DD. Kosong berarti hari ini
+      - description: Tanggal, format YYYY-MM-DD. Kosong berarti hari ini
         in: query
         name: date
         type: string
       - default: 5
-        description: Jumlah menu terlaris yang ditampilkan
+        description: Jumlah menu terlaris
         in: query
         name: limit
         type: integer
@@ -912,21 +1317,74 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/models.DailyReport'
-        "403":
-          description: Bukan kasir
-          schema:
-            additionalProperties:
-              type: string
-            type: object
         "422":
-          description: Format tanggal salah atau tanggal di masa depan
+          description: Tanggal salah atau di masa depan
           schema:
             additionalProperties:
               type: string
             type: object
-      security:
-      - BearerAuth: []
-      summary: Laporan penjualan harian
+      summary: Rekap harian
+      tags:
+      - report
+  /reports/daily/export:
+    get:
+      description: Berkas CSV (pemisah titik koma) berisi ringkasan, daftar pesanan,
+        dan daftar pengeluaran.
+      parameters:
+      - description: Tanggal, format YYYY-MM-DD
+        in: query
+        name: date
+        type: string
+      produces:
+      - text/csv
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+      summary: Unduh rekap harian (CSV)
+      tags:
+      - report
+  /reports/monthly:
+    get:
+      description: Ringkasan per hari dalam satu bulan beserta totalnya, pengeluaran
+        per kategori, dan menu terlaris bulan itu.
+      parameters:
+      - description: Bulan, format YYYY-MM. Kosong berarti bulan ini
+        in: query
+        name: month
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.MonthlyReport'
+        "422":
+          description: Bulan salah atau di masa depan
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Rekap bulanan
+      tags:
+      - report
+  /reports/monthly/export:
+    get:
+      parameters:
+      - description: Bulan, format YYYY-MM
+        in: query
+        name: month
+        type: string
+      produces:
+      - text/csv
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+      summary: Unduh rekap bulanan (CSV)
       tags:
       - report
   /users:

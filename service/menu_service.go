@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -15,6 +16,7 @@ var (
 	ErrCategoryNameRequired = errors.New("Nama kategori wajib diisi")
 	ErrCategoryNameTooLong  = errors.New("Nama kategori maksimal 50 huruf")
 	ErrCategoryNameTaken    = errors.New("Nama kategori sudah dipakai")
+	ErrCategoryIcon         = errors.New("Gambar kategori harus Makanan, Minuman, atau Snack")
 	ErrMenuNameRequired     = errors.New("Nama menu wajib diisi")
 	ErrMenuNameTooLong      = errors.New("Nama menu maksimal 100 huruf")
 	ErrMenuNameTaken        = errors.New("Nama menu sudah dipakai")
@@ -167,6 +169,12 @@ func validateCategory(c *models.Category) error {
 	}
 	if utf8.RuneCountInString(c.Name) > 50 {
 		return ErrCategoryNameTooLong
+	}
+	if c.Icon == "" {
+		c.Icon = models.GuessCategoryIcon(c.Name)
+	}
+	if !slices.Contains(models.CategoryIcons, c.Icon) {
+		return ErrCategoryIcon
 	}
 	return nil
 }

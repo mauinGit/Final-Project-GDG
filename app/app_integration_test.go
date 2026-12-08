@@ -210,13 +210,21 @@ func TestHalaman_DialihkanSesuaiPeran(t *testing.T) {
 		{kasir, "kasir", "/kasir", 200, ""},
 		{kasir, "kasir", "/kasir/menu", 200, ""},
 		{kasir, "kasir", "/kasir/akun", 200, ""},
+		{kasir, "kasir", "/kasir/riwayat", 200, ""},
+		{kasir, "kasir", "/kasir/pengeluaran", 200, ""},
+		{kasir, "kasir", "/kasir/laporan", 200, ""},
+		{kasir, "kasir", "/struk/1", 200, ""},
 		{kasir, "kasir", "/dapur", 200, ""}, // pantau antrean, hanya baca
 		{koki, "koki", "/", 302, "/dapur"},
 		{koki, "koki", "/dapur", 200, ""},
 		{koki, "koki", "/kasir", 302, "/dapur"},
 		{koki, "koki", "/kasir/menu", 302, "/dapur"},
 		{koki, "koki", "/kasir/akun", 302, "/dapur"},
-		{koki, "koki", "/kasir/laporan", 302, "/"}, // alamat tak dikenal
+		{koki, "koki", "/kasir/laporan", 302, "/dapur"}, // skenario UAT 7
+		{koki, "koki", "/kasir/pengeluaran", 302, "/dapur"},
+		{koki, "koki", "/kasir/riwayat", 302, "/dapur"},
+		{koki, "koki", "/struk/1", 302, "/dapur"},
+		{koki, "koki", "/tidak-ada", 302, "/"}, // alamat tak dikenal
 	}
 	for _, tc := range cases {
 		t.Run(tc.name+tc.path, func(t *testing.T) {
@@ -249,6 +257,14 @@ func TestAPI_PembatasanPeranDiServer(t *testing.T) {
 		{"GET", "/api/users"},
 		{"PUT", "/api/users/1/password"},
 		{"POST", "/api/auth/password"},
+		{"PUT", "/api/orders/1"},
+		{"POST", "/api/orders/1/cancel"},
+		{"GET", "/api/reports/monthly"},
+		{"GET", "/api/reports/daily/export"},
+		{"GET", "/api/expenses"},
+		{"POST", "/api/expenses"},
+		{"PATCH", "/api/expenses/1"},
+		{"DELETE", "/api/expenses/1"},
 	} {
 		r := koki.do(tc.method, tc.path, map[string]any{}, true)
 		if r.status != 403 {
@@ -259,6 +275,7 @@ func TestAPI_PembatasanPeranDiServer(t *testing.T) {
 	expect(t, koki.do("GET", "/api/orders?active=1", nil, false), 200, "koki membaca antrean")
 	expect(t, kasir.do("PATCH", "/api/orders/1/status", map[string]any{"status": "cooking"}, true), 403,
 		"kasir mengubah status")
+	expect(t, kasir.do("POST", "/api/orders/1/undo", nil, true), 403, "kasir membatalkan langkah koki")
 }
 
 func TestCSRF_TanpaTokenDitolak(t *testing.T) {
@@ -397,7 +414,7 @@ func TestMenu_SeedDanKelolaMenuLengkap(t *testing.T) {
 		t.Error("menu nonaktif harus tetap tampil di Kelola Menu")
 	}
 	order := map[string]any{
-		"customer_name": "Budi", "payment_method": "cash", "amount_paid": 10000,
+		"customer_name": "Budi", "amount_paid": 10000,
 		"items": []map[string]any{{"menu_item_id": menuID, "variant_id": v.body["id"], "quantity": 1}},
 	}
 	expect(t, kasir.do("POST", "/api/orders", order, true), 422, "pesan menu nonaktif")
@@ -442,7 +459,7 @@ func TestStatus_KokiTidakBisaMembatalkan(t *testing.T) {
 	menus := kasir.do("GET", "/api/menu", nil, false).list
 	kwetiau := menus[1].(map[string]any)["menus"].([]any)[0].(map[string]any)
 	created := kasir.do("POST", "/api/orders", map[string]any{
-		"customer_name": "Meja 2", "payment_method": "cash", "amount_paid": 20000,
+		"customer_name": "Meja 2", "amount_paid": 20000,
 		"items": []map[string]any{{"menu_item_id": kwetiau["id"], "quantity": 1, "note": "tanpa sayur"}},
 	}, true)
 	expect(t, created, 201, "buat pesanan")

@@ -18,59 +18,107 @@ func NewReportRepository(db *pgxpool.Pool) *ReportRepository {
 	return &ReportRepository{db: db}
 }
 
-// DailySummary menghitung ringkasan order untuk satu tanggal.
-func (r *ReportRepository) DailySummary(ctx context.Context, date time.Time) (*models.DailyReport, error) {
-	query := `
-		SELECT
-			COUNT(*),
-			COUNT(*) FILTER (WHERE status = 'cancelled'),
-			COALESCE(SUM(subtotal) FILTER (WHERE status <> 'cancelled'), 0),
-			COALESCE(SUM(discount) FILTER (WHERE status <> 'cancelled'), 0),
-			COALESCE(SUM(total)    FILTER (WHERE status <> 'cancelled'), 0),
-			COALESCE(SUM(total)    FILTER (WHERE status <> 'cancelled' AND payment_method = 'cash'), 0),
-			COALESCE(SUM(total)    FILTER (WHERE status <> 'cancelled' AND payment_method = 'non_cash'), 0)
-		FROM orders
-		WHERE created_at::date = $1::date
-	`
+const dateLayout = "2006-01-02"
 
-	var rep models.DailyReport
-	err := r.db.QueryRow(ctx, query, date).Scan(
-		&rep.TotalOrders,
-		&rep.CancelledOrders,
-		&rep.GrossRevenue,
-		&rep.TotalDiscount,
-		&rep.NetRevenue,
-		&rep.CashRevenue,
-		&rep.NonCashRevenue,
-	)
+// Days merekap setiap tanggal dari `from` sampai `to` (inklusif), termasuk hari tanpa transaksi.
+// Pemasukan = total pesanan yang tidak dibatalkan (FR-50); laba/rugi = pemasukan − pengeluaran.
+func (r *ReportRepository) Days(ctx context.Context, from, to time.Time) ([]models.DaySummary, error) {
+	rows, err := r.db.Query(ctx, `
+		WITH days AS (
+			SELECT d::date AS d FROM generate_series($1::date, $2::date, interval '1 day') AS d
+		),
+		o AS (
+			SELECT order_date AS d,
+			       COUNT(*)                                    AS n,
+			       COUNT(*) FILTER (WHERE source = 'dine_in')  AS n_dine,
+			       COUNT(*) FILTER (WHERE source = 'grab')     AS n_grab,
+			       SUM(total)                                  AS inc,
+			       SUM(total) FILTER (WHERE source = 'dine_in') AS inc_dine,
+			       SUM(total) FILTER (WHERE source = 'grab')    AS inc_grab
+			FROM orders
+			WHERE order_date BETWEEN $1::date AND $2::date AND status <> 'cancelled'
+			GROUP BY order_date
+		),
+		e AS (
+			SELECT expense_date AS d, SUM(amount) AS amt
+			FROM expenses
+			WHERE expense_date BETWEEN $1::date AND $2::date
+			GROUP BY expense_date
+		)
+		SELECT days.d::text,
+		       COALESCE(o.n, 0), COALESCE(o.n_dine, 0), COALESCE(o.n_grab, 0),
+		       COALESCE(o.inc, 0), COALESCE(o.inc_dine, 0), COALESCE(o.inc_grab, 0),
+		       COALESCE(e.amt, 0)
+		FROM days
+		LEFT JOIN o ON o.d = days.d
+		LEFT JOIN e ON e.d = days.d
+		ORDER BY days.d`,
+		from.Format(dateLayout), to.Format(dateLayout))
 	if err != nil {
-		return nil, fmt.Errorf("gagal menghitung ringkasan harian: %w", err)
+		return nil, fmt.Errorf("gagal merekap harian: %w", err)
 	}
+	defer rows.Close()
 
-	rep.Date = date.Format("2006-01-02")
-	rep.TopItems = []models.TopItem{}
-	return &rep, nil
+	out := []models.DaySummary{}
+	for rows.Next() {
+		var s models.DaySummary
+		if err := rows.Scan(&s.Date, &s.Orders, &s.OrdersDineIn, &s.OrdersGrab,
+			&s.Income, &s.IncomeDineIn, &s.IncomeGrab, &s.Expenses); err != nil {
+			return nil, err
+		}
+		s.Profit = s.Income - s.Expenses
+		out = append(out, s)
+	}
+	return out, rows.Err()
 }
 
-// TopItems mengambil menu terlaris pada satu tanggal.
-func (r *ReportRepository) TopItems(ctx context.Context, date time.Time, limit int) ([]models.TopItem, error) {
-	query := `
-		SELECT
-			oi.menu_item_id,
-			oi.menu_name,
-			SUM(oi.quantity)                        AS qty_sold,
-			SUM(oi.quantity * oi.price_at_order)    AS revenue
+// CancelledCount menghitung pesanan batal dalam periode.
+func (r *ReportRepository) CancelledCount(ctx context.Context, from, to time.Time) (int, error) {
+	var n int
+	err := r.db.QueryRow(ctx,
+		`SELECT COUNT(*) FROM orders WHERE order_date BETWEEN $1::date AND $2::date AND status = 'cancelled'`,
+		from.Format(dateLayout), to.Format(dateLayout)).Scan(&n)
+	return n, err
+}
+
+// ExpensesByCategory menjumlahkan pengeluaran per kategori. Semua kategori selalu ada.
+func (r *ReportRepository) ExpensesByCategory(ctx context.Context, from, to time.Time) (map[string]int, error) {
+	out := map[string]int{}
+	for _, c := range models.ExpenseCategories {
+		out[c] = 0
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT category, SUM(amount) FROM expenses
+		WHERE expense_date BETWEEN $1::date AND $2::date
+		GROUP BY category`, from.Format(dateLayout), to.Format(dateLayout))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var c string
+		var amt int
+		if err := rows.Scan(&c, &amt); err != nil {
+			return nil, err
+		}
+		out[c] = amt
+	}
+	return out, rows.Err()
+}
+
+// TopItems mengambil menu terlaris (per menu + varian) dalam periode (FR-55).
+func (r *ReportRepository) TopItems(ctx context.Context, from, to time.Time, limit int) ([]models.TopItem, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT COALESCE(oi.menu_item_id, 0), oi.menu_name, COALESCE(oi.variant_name, ''),
+		       SUM(oi.quantity) AS qty_sold,
+		       SUM(oi.quantity * oi.price_at_order) AS revenue
 		FROM order_items oi
 		JOIN orders o ON o.id = oi.order_id
-		WHERE o.created_at::date = $1::date
+		WHERE o.order_date BETWEEN $1::date AND $2::date
 		  AND o.status <> 'cancelled'
-		  AND oi.menu_item_id IS NOT NULL
-		GROUP BY oi.menu_item_id, oi.menu_name
-		ORDER BY qty_sold DESC, revenue DESC
-		LIMIT $2
-	`
-
-	rows, err := r.db.Query(ctx, query, date, limit)
+		GROUP BY 1, 2, 3
+		ORDER BY qty_sold DESC, revenue DESC, 2
+		LIMIT $3`, from.Format(dateLayout), to.Format(dateLayout), limit)
 	if err != nil {
 		return nil, fmt.Errorf("gagal mengambil menu terlaris: %w", err)
 	}
@@ -79,8 +127,8 @@ func (r *ReportRepository) TopItems(ctx context.Context, date time.Time, limit i
 	items := make([]models.TopItem, 0)
 	for rows.Next() {
 		var it models.TopItem
-		if err := rows.Scan(&it.MenuItemID, &it.MenuName, &it.QuantitySold, &it.Revenue); err != nil {
-			return nil, fmt.Errorf("gagal membaca menu terlaris: %w", err)
+		if err := rows.Scan(&it.MenuItemID, &it.MenuName, &it.VariantName, &it.QuantitySold, &it.Revenue); err != nil {
+			return nil, err
 		}
 		items = append(items, it)
 	}
