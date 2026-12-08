@@ -142,7 +142,7 @@ Aplikasi menolak start bila variabel wajib kosong atau tidak valid, dengan pesan
 |---|---|
 | `DATABASE_URL` | Connection string PostgreSQL. Bila diisi, `DB_*` diabaikan |
 | `DB_USER` / `DB_PASSWORD` / `DB_NAME` / `DB_HOST` / `DB_PORT` | Alternatif `DATABASE_URL` |
-| `APP_PORT` | Port lokal — default `8080` (tidak dipakai di Vercel) |
+| `APP_PORT` | Port lokal — default `8080`. Jika `PORT` ada (diisi otomatis oleh Vercel), `PORT` yang dipakai |
 | `APP_ENV` | `development` atau `production` — default `development` |
 | `JWT_SECRET` | **Minimal 32 karakter.** Generate: `openssl rand -base64 48` |
 | `CORS_ORIGINS` | Origin yang diizinkan, dipisah koma — default `http://localhost:8080` |
