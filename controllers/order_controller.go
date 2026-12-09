@@ -155,6 +155,7 @@ func (ctrl *OrderController) List(c *gin.Context) {
 		Source: c.Query("source"),
 		Search: c.Query("q"),
 		Active: c.Query("active") == "1",
+		Ready:  c.Query("ready") == "1",
 		Page:   page,
 		Limit:  limit,
 	})
@@ -282,6 +283,41 @@ func (ctrl *OrderController) Cancel(c *gin.Context) {
 	c.JSON(http.StatusOK, order)
 }
 
+// PickUp godoc
+// @Summary      Tandai sudah diambil
+// @Description  Khusus kasir: pesanan Selesai sudah diserahkan ke pelanggan, lalu hilang dari daftar "Siap diambil". Status tetap Selesai.
+// @Tags         order
+// @Produce      json
+// @Param        id path int true "ID pesanan"
+// @Success      200 {object} models.Order
+// @Failure      404 {object} map[string]string "Pesanan tidak ditemukan"
+// @Failure      409 {object} map[string]string "Pesanan belum selesai"
+// @Router       /orders/{id}/pickup [post]
+func (ctrl *OrderController) PickUp(c *gin.Context) { ctrl.setPickedUp(c, true) }
+
+// UndoPickUp godoc
+// @Summary      Batalkan tanda sudah diambil
+// @Description  Khusus kasir: pesanan kembali ke daftar "Siap diambil" (mis. salah tekan).
+// @Tags         order
+// @Produce      json
+// @Param        id path int true "ID pesanan"
+// @Success      200 {object} models.Order
+// @Router       /orders/{id}/pickup [delete]
+func (ctrl *OrderController) UndoPickUp(c *gin.Context) { ctrl.setPickedUp(c, false) }
+
+func (ctrl *OrderController) setPickedUp(c *gin.Context, picked bool) {
+	id, ok := paramID(c)
+	if !ok {
+		return
+	}
+	order, err := ctrl.orderService.MarkPickedUp(c.Request.Context(), id, picked)
+	if err != nil {
+		writeOrderError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, order)
+}
+
 func writeOrderError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, repository.ErrOrderNotFound):
@@ -293,6 +329,8 @@ func writeOrderError(c *gin.Context, err error) {
 		c.JSON(http.StatusConflict, gin.H{"error": sentence(err)})
 	case errors.Is(err, repository.ErrStatusChanged):
 		c.JSON(http.StatusConflict, gin.H{"error": "Status pesanan sudah berubah. Daftar akan dimuat ulang."})
+	case errors.Is(err, repository.ErrOrderNotDone):
+		c.JSON(http.StatusConflict, gin.H{"error": "Pesanan belum selesai dimasak, jadi belum bisa ditandai sudah diambil"})
 	case errors.Is(err, repository.ErrUndoExpired):
 		c.JSON(http.StatusConflict, gin.H{"error": "Sudah lewat 60 detik, langkah tidak bisa dibatalkan lagi"})
 

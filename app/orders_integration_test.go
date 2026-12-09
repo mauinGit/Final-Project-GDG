@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -336,4 +337,60 @@ func TestPesanan_JenisDanQRIS(t *testing.T) {
 	expect(t, kasir.do("GET", "/api/reports/range?from="+day+"&to=2000-01-01", nil, false), 422, "rentang terbalik")
 	csv := kasir.do("GET", "/api/reports/range/export?from="+day+"&to="+day, nil, false)
 	expect(t, csv, 200, "unduh CSV rentang")
+}
+
+// Pencarian memahami "Meja 7", nama pelanggan, dan nama menu; kasir menandai pesanan selesai sudah diambil.
+func TestPesanan_CariDanSudahDiambil(t *testing.T) {
+	srv := newServer(t)
+	kasir := loggedIn(t, srv, "kasir", kasirPass)
+	koki := loggedIn(t, srv, "koki", kokiPass)
+	m := seededMenus(t, kasir)
+
+	dine := kasir.do("POST", "/api/orders", map[string]any{"table_number": "7", "amount_paid": 5000, "items": []any{item(m["Es Teh Manis"].id, 1)}}, true)
+	expect(t, dine, 201, "pesanan meja 7")
+	expect(t, kasir.do("POST", "/api/orders", map[string]any{
+		"source": "takeaway", "customer_name": "Sari Lestari", "payment_method": "qris", "items": []any{item(m["Kwetiau Goreng"].id, 1)},
+	}, true), 201, "pesanan bawa pulang")
+
+	count := func(q string) float64 {
+		return kasir.do("GET", "/api/orders?q="+url.QueryEscape(q), nil, false).body["meta"].(map[string]any)["total_items"].(float64)
+	}
+	for q, want := range map[string]float64{"Meja 7": 1, "meja7": 1, "7": 1, "sari": 1, "LESTARI": 1, "kwetiau": 1, "es teh": 1, "Meja 9": 0, "budi": 0} {
+		if got := count(q); got != want {
+			t.Errorf("cari %q: mau %v, dapat %v", q, want, got)
+		}
+	}
+
+	id := dine.body["id"]
+	expect(t, kasir.do("POST", path("/api/orders/%.0f/pickup", id), nil, true), 409, "tandai diambil sebelum selesai")
+	expect(t, koki.do("PATCH", path("/api/orders/%.0f/status", id), map[string]any{"status": "cooking"}, true), 200, "mulai masak")
+	expect(t, koki.do("PATCH", path("/api/orders/%.0f/status", id), map[string]any{"status": "done"}, true), 200, "selesai")
+
+	ready := func() float64 {
+		return kasir.do("GET", "/api/orders?ready=1&date="+time.Now().Format("2006-01-02"), nil, false).body["meta"].(map[string]any)["total_items"].(float64)
+	}
+	if ready() != 1 {
+		t.Fatal("pesanan selesai harus muncul di Siap diambil")
+	}
+	expect(t, koki.do("POST", path("/api/orders/%.0f/pickup", id), nil, true), 403, "koki menandai diambil")
+	got := kasir.do("POST", path("/api/orders/%.0f/pickup", id), nil, true)
+	expect(t, got, 200, "tandai sudah diambil")
+	if got.body["picked_up_at"] == nil || got.body["status"] != "done" {
+		t.Errorf("harus tercatat diambil dan tetap Selesai: %v", got.body)
+	}
+	if ready() != 0 {
+		t.Error("pesanan yang sudah diambil harus hilang dari Siap diambil")
+	}
+	expect(t, kasir.do("DELETE", path("/api/orders/%.0f/pickup", id), nil, true), 200, "urungkan sudah diambil")
+	if ready() != 1 {
+		t.Error("urungkan harus mengembalikan pesanan ke Siap diambil")
+	}
+
+	// Koki membatalkan langkah Selesai: tanda diambil ikut hilang.
+	kasir.do("POST", path("/api/orders/%.0f/pickup", id), nil, true)
+	undo := koki.do("POST", path("/api/orders/%.0f/undo", id), nil, true)
+	expect(t, undo, 200, "koki batalkan langkah")
+	if undo.body["picked_up_at"] != nil {
+		t.Errorf("batalkan langkah harus menghapus tanda diambil: %v", undo.body)
+	}
 }

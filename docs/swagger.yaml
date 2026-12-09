@@ -309,6 +309,8 @@ definitions:
         type: array
       order_date:
         type: string
+      picked_up_at:
+        type: string
       queue_number:
         type: integer
       source:
@@ -426,6 +428,9 @@ definitions:
       order_date:
         type: string
       payment_method:
+        type: string
+      picked_up_at:
+        description: diserahkan ke pelanggan; nil = masih Siap diambil
         type: string
       queue_number:
         type: integer
@@ -1282,6 +1287,57 @@ paths:
               type: string
             type: object
       summary: Batalkan pesanan
+      tags:
+      - order
+  /orders/{id}/pickup:
+    delete:
+      description: 'Khusus kasir: pesanan kembali ke daftar "Siap diambil" (mis. salah
+        tekan).'
+      parameters:
+      - description: ID pesanan
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Order'
+      summary: Batalkan tanda sudah diambil
+      tags:
+      - order
+    post:
+      description: 'Khusus kasir: pesanan Selesai sudah diserahkan ke pelanggan, lalu
+        hilang dari daftar "Siap diambil". Status tetap Selesai.'
+      parameters:
+      - description: ID pesanan
+        in: path
+        name: id
+        required: true
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Order'
+        "404":
+          description: Pesanan tidak ditemukan
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Pesanan belum selesai
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Tandai sudah diambil
       tags:
       - order
   /orders/{id}/status:

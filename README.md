@@ -213,10 +213,11 @@ Ringkasan endpoint (semua di bawah `/api`):
 | `GET` | `/auth/me` | Kasir, Koki |
 | `POST` | `/auth/password` | Kasir |
 | `GET` | `/users` · `PUT /users/{id}/password` | Kasir (reset koki) |
-| `GET` | `/orders` (`?q=&date=&from=&to=&source=&status=`), `/orders/{id}` | Kasir, Koki (koki tanpa data uang) |
+| `GET` | `/orders` (`?q=&date=&from=&to=&source=&status=&ready=1`; `q` cocok dengan no pesanan, meja — `7` atau `Meja 7` —, nama, kode Grab, nama menu), `/orders/{id}` | Kasir, Koki (koki tanpa data uang) |
 | `POST` | `/orders` (item boleh `without_rice: true` untuk menu `rice_optional`; `source`: `dine_in` + `table_number`, `takeaway` + `customer_name`, atau `grab` + `grab_order_id`; `payment_method`: `cash` atau `qris`) | Kasir |
 | `PUT` | `/orders/{id}` (ubah, hanya Menunggu) | Kasir |
 | `POST` | `/orders/{id}/cancel` (wajib alasan) | Kasir |
+| `POST` · `DELETE` | `/orders/{id}/pickup` (tandai / urungkan Sudah diambil, hanya Selesai) | Kasir |
 | `PATCH` | `/orders/{id}/status` | Koki |
 | `POST` | `/orders/{id}/undo` (≤ 60 detik) | Koki |
 | `GET` · `POST` | `/menu` | Kasir |

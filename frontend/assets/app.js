@@ -193,10 +193,13 @@ const App = (() => {
 
   const toastWrap = h("div", { class: "toast-wrap", "aria-live": "polite" });
 
-  function toast(message, kind = "") {
-    const t = h("div", { class: "toast" + (kind ? " toast-" + kind : "") }, message);
+  // toast menampilkan pesan singkat. action {label, onClick} menambahkan tombol, mis. "Urungkan".
+  function toast(message, kind = "", action = null) {
+    const t = h("div", { class: "toast" + (kind ? " toast-" + kind : "") + (action ? " has-action" : "") },
+      h("span", {}, message),
+      action ? h("button", { type: "button", class: "toast-action", onclick: () => { t.remove(); action.onClick(); } }, action.label) : null);
     toastWrap.append(t);
-    setTimeout(() => t.remove(), kind === "error" ? 5000 : 3000);
+    setTimeout(() => t.remove(), action ? 7000 : kind === "error" ? 5000 : 3000);
   }
 
   /* ---------------- dialog ---------------- */
@@ -408,7 +411,7 @@ const App = (() => {
     async function refresh() {
       const [active, done] = await Promise.all([
         api("/api/orders?active=1&limit=100"),
-        api(`/api/orders?status=done&date=${today()}&limit=100`),
+        api(`/api/orders?ready=1&date=${today()}&limit=100`), // selesai & belum diambil
       ]);
       const a = active.data || [];
       const d = done.data || [];
@@ -419,7 +422,8 @@ const App = (() => {
         if ([...dIds].some((id) => !seenDone.has(id))) Sound.orderDone();
       }
       seenActive = aIds;
-      seenDone = dIds;
+      // Gabungkan agar pesanan yang diurungkan dari "Sudah diambil" tidak berbunyi lagi.
+      seenDone = seenDone ? new Set([...seenDone, ...dIds]) : dIds;
       state = {
         loaded: true,
         pending: a.filter((o) => o.status === "pending").length,

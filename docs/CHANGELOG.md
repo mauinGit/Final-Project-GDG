@@ -2,6 +2,16 @@
 
 Catatan perubahan per sprint, sesuai PRD bagian 0.7.
 
+## Pencarian & Sudah Diambil
+
+Tanggal: 9 Desember 2026.
+
+- **Pencarian** di Laporan dan Riwayat kini memahami `Meja 7` / `meja7` (bukan hanya `7`) dan nama menu di dalam pesanan, selain no pesanan, nama pelanggan, dan kode Grab. Ketikan cepat tidak lagi tertimpa hasil pencarian lama, dan hasil kosong menjelaskan apa saja yang bisa dicari.
+- **Sudah diambil**: kasir menekan tombol ini setelah makanan diserahkan ke pelanggan (di dialog *Siap diambil* dan kolom *Siap diambil* di antrean). Pesanan hilang dari daftar, status tetap Selesai sehingga laporan tidak berubah. Salah tekan bisa diurungkan dari notifikasi atau dialog.
+- Migrasi `014_order_picked_up.sql`: kolom `orders.picked_up_at`. Endpoint `POST`/`DELETE /orders/{id}/pickup`, filter `GET /orders?ready=1`. Koki membatalkan langkah Selesai ikut menghapus tanda diambil.
+- Riwayat menampilkan jam diambil.
+- Perbaikan: dialog *Siap diambil* di halaman kasir tampil kosong karena `orders.js` belum dimuat di halaman itu.
+
 ## Revisi Tampilan & Alur Kasir
 
 Tanggal: 9 Desember 2026. Revisi pemilik setelah uji coba: identitas mengikuti logo, kasir fokus memesan, laporan lebih sederhana, dan cetak struk Bluetooth.

@@ -66,7 +66,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
       return out;
     }
-    // Kasir: lihat struk; ubah atau batalkan selama masih menunggu.
+    // Kasir: lihat struk; ubah atau batalkan selama masih menunggu; tandai sudah diambil setelah selesai.
+    if (o.status === "done") out.push(Orders.pickupBtn(o));
     if (o.status === "pending") {
       out.push(
         h("a", { class: "btn btn-light btn-small", href: "/kasir?edit=" + o.id }, icon("edit"), "Ubah"),
