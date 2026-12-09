@@ -32,6 +32,7 @@ type OrderItem struct {
 	MenuItemID   int64  `json:"menu_item_id"`
 	VariantID    *int64 `json:"variant_id"`
 	VariantName  string `json:"variant_name"`
+	WithoutRice  bool   `json:"without_rice"` // dipesan tanpa nasi (harga sudah dipotong)
 	PriceAtOrder int    `json:"price_at_order"`
 }
 
@@ -69,6 +70,7 @@ type KitchenItem struct {
 	ID          int64  `json:"id"`
 	MenuName    string `json:"menu_name"`
 	VariantName string `json:"variant_name"`
+	WithoutRice bool   `json:"without_rice"`
 	Quantity    int    `json:"quantity"`
 	Note        string `json:"note"`
 }
@@ -95,7 +97,7 @@ type KitchenOrder struct {
 func (o Order) ForKitchen() KitchenOrder {
 	items := make([]KitchenItem, len(o.Items))
 	for i, it := range o.Items {
-		items[i] = KitchenItem{ID: it.ID, MenuName: it.MenuName, VariantName: it.VariantName, Quantity: it.Quantity, Note: it.Note}
+		items[i] = KitchenItem{ID: it.ID, MenuName: it.MenuName, VariantName: it.VariantName, WithoutRice: it.WithoutRice, Quantity: it.Quantity, Note: it.Note}
 	}
 	return KitchenOrder{
 		ID: o.ID, QueueNumber: o.QueueNumber, OrderDate: o.OrderDate, Source: o.Source,

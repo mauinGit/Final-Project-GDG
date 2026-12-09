@@ -23,6 +23,7 @@ var (
 	ErrInsufficientPaid  = errors.New("uang diterima kurang dari total")
 	ErrMenuInactive      = errors.New("menu sedang tidak tersedia")
 	ErrVariantRequired   = errors.New("pilih varian untuk menu ini")
+	ErrRiceNotOptional   = errors.New("menu ini tidak punya pilihan tanpa nasi")
 	ErrVariantNotExist   = errors.New("varian yang dipilih tidak tersedia")
 	ErrInvalidSource     = errors.New("sumber pesanan tidak dikenal")
 	ErrGrabCodeRequired  = errors.New("kode pesanan Grab wajib diisi")
@@ -249,12 +250,24 @@ func (s *OrderService) priceItems(ctx context.Context, input []models.OrderItem)
 			return nil, 0, fmt.Errorf("%w: %s", ErrVariantRequired, menu.Name)
 		}
 
+		// Tanpa nasi: hanya untuk menu yang punya pilihan itu; harga dipotong, tidak pernah di bawah nol.
+		if it.WithoutRice {
+			if !menu.RiceOptional {
+				return nil, 0, fmt.Errorf("%w: %s", ErrRiceNotOptional, menu.Name)
+			}
+			price -= menu.NoRiceDiscount
+			if price < 0 {
+				price = 0
+			}
+		}
+
 		items[i] = models.OrderItem{
 			MenuItemID:   menu.ID,
 			MenuName:     menu.Name,   // snapshot nama
 			VariantID:    variantID,   //
 			VariantName:  variantName, // snapshot nama varian
-			PriceAtOrder: price,       // snapshot harga
+			WithoutRice:  it.WithoutRice,
+			PriceAtOrder: price, // snapshot harga
 			Quantity:     it.Quantity,
 			Note:         strings.TrimSpace(it.Note),
 		}

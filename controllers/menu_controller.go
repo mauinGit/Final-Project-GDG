@@ -28,6 +28,9 @@ type menuRequest struct {
 	CategoryID int64  `json:"category_id"`
 	Name       string `json:"name"`
 	Price      *int   `json:"price"`
+	// RiceOptional & NoRiceDiscount: pilihan "tanpa nasi". Saat PATCH, kosong berarti tidak diubah.
+	RiceOptional   *bool `json:"rice_optional"`
+	NoRiceDiscount *int  `json:"no_rice_discount"`
 }
 
 type variantRequest struct {
@@ -160,7 +163,14 @@ func (req menuRequest) toModel(id int64) *models.MenuItem {
 	if req.Price != nil {
 		price = *req.Price
 	}
-	return &models.MenuItem{ID: id, CategoryID: req.CategoryID, Name: req.Name, Price: price}
+	m := &models.MenuItem{ID: id, CategoryID: req.CategoryID, Name: req.Name, Price: price}
+	if req.RiceOptional != nil {
+		m.RiceOptional = *req.RiceOptional
+	}
+	if req.NoRiceDiscount != nil {
+		m.NoRiceDiscount = *req.NoRiceDiscount
+	}
+	return m
 }
 
 // CreateMenu godoc
@@ -220,6 +230,20 @@ func (ctrl *MenuController) UpdateMenu(c *gin.Context) {
 		return
 	}
 	m := req.toModel(id)
+	if req.RiceOptional == nil || req.NoRiceDiscount == nil {
+		// Klien lama tidak mengirim pilihan nasi: pertahankan nilai yang tersimpan.
+		cur, err := ctrl.svc.GetMenu(c.Request.Context(), id)
+		if err != nil {
+			writeMenuError(c, err)
+			return
+		}
+		if req.RiceOptional == nil {
+			m.RiceOptional = cur.RiceOptional
+		}
+		if req.NoRiceDiscount == nil {
+			m.NoRiceDiscount = cur.NoRiceDiscount
+		}
+	}
 	if err := ctrl.svc.UpdateMenu(c.Request.Context(), m); err != nil {
 		writeMenuError(c, err)
 		return
@@ -407,6 +431,7 @@ func writeMenuError(c *gin.Context, err error) {
 		errors.Is(err, service.ErrMenuNameTooLong),
 		errors.Is(err, service.ErrMenuCategoryEmpty),
 		errors.Is(err, service.ErrMenuPriceInvalid),
+		errors.Is(err, service.ErrNoRiceDiscountInvalid),
 		errors.Is(err, service.ErrVariantNameRequired),
 		errors.Is(err, service.ErrVariantNameTooLong),
 		errors.Is(err, service.ErrOrderListEmpty):

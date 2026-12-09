@@ -360,7 +360,21 @@ dialog.sheet { margin: auto 0 0; width: 100%; max-width: 100%; border-radius: 18
 .cart-lines { display: grid; }
 .cart-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .3rem .75rem; padding: .6rem 0; border-bottom: 1px dashed var(--line); align-items: center; }
 .cart-line:last-child { border-bottom: 0; }
-.cart-line .cl-name { font-weight: 700; line-height: 1.3; }
+.cart-line .cl-name {
+  font-weight: 700; line-height: 1.3; background: transparent; color: var(--ink); border: 0; padding: 0; min-height: 0;
+  text-align: left; justify-content: flex-start; white-space: normal; display: inline; cursor: pointer; font-size: inherit;
+}
+.cart-line .cl-name:hover { color: var(--maroon); background: transparent; }
+.cart-line .cl-edit { width: 14px; height: 14px; margin-left: .3rem; vertical-align: -2px; color: var(--ink-faint); }
+.cl-rice { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: .45rem; justify-self: start; font-size: .82rem; font-weight: 600; padding: .2rem .6rem .2rem .4rem; border-radius: 999px; background: var(--green-50); color: var(--green); cursor: pointer; }
+.cl-rice.is-off { background: var(--orange-50); color: var(--orange); }
+.cl-rice input { width: 16px; height: 16px; margin: 0; accent-color: var(--maroon); }
+.rice-check { display: flex; align-items: center; gap: .7rem; padding: .7rem .85rem; margin-bottom: .75rem; border: 1px solid var(--line-strong); border-radius: 12px; background: #fcf9f5; cursor: pointer; }
+.rice-check input { width: 20px; height: 20px; margin: 0; accent-color: var(--maroon); flex: none; }
+.rice-check span { display: grid; line-height: 1.3; }
+.rice-check small { color: var(--ink-soft); }
+.variant-grid button.is-picked { border-color: var(--maroon); background: var(--maroon-50); box-shadow: inset 0 0 0 1px var(--maroon); }
+.edit-price { display: flex; justify-content: space-between; margin-top: .75rem; padding-top: .75rem; border-top: 1px dashed var(--line); }
 .cart-line .cl-name .vname { font-weight: 500; color: var(--ink-soft); }
 .cart-line .cl-each { font-size: .82rem; color: var(--ink-soft); }
 .cart-line .cl-sub { font-weight: 700; text-align: right; }
@@ -644,3 +658,4 @@ dialog.receipt-dialog { width: min(420px, calc(100vw - 2rem)); }
 .history-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: .75rem; align-items: start; }
 .oc-timeline { display: flex; align-items: center; gap: .4rem; font-size: .82rem; color: var(--ink-soft); padding-top: .5rem; border-top: 1px dashed var(--line); margin-top: .5rem; }
 .oc-timeline .icon { width: 15px; height: 15px; flex: none; }
+.badge-norice { background: var(--orange-50); color: var(--orange); margin-left: .35rem; font-size: .72rem; vertical-align: 1px; }

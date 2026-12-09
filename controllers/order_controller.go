@@ -27,6 +27,8 @@ type orderItemRequest struct {
 	VariantID  *int64 `json:"variant_id"`
 	Quantity   int    `json:"quantity" binding:"required,gt=0,lte=999"`
 	Note       string `json:"note" binding:"max=200"`
+	// WithoutRice: pesan tanpa nasi (hanya menu dengan rice_optional); harga otomatis dipotong.
+	WithoutRice bool `json:"without_rice"`
 }
 
 type orderPayload struct {
@@ -55,7 +57,7 @@ type cancelRequest struct {
 func (req orderPayload) input(cashierID int64) service.OrderInput {
 	items := make([]models.OrderItem, len(req.Items))
 	for i, it := range req.Items {
-		items[i] = models.OrderItem{MenuItemID: it.MenuItemID, VariantID: it.VariantID, Quantity: it.Quantity, Note: it.Note}
+		items[i] = models.OrderItem{MenuItemID: it.MenuItemID, VariantID: it.VariantID, Quantity: it.Quantity, Note: it.Note, WithoutRice: it.WithoutRice}
 	}
 	return service.OrderInput{
 		Source: req.Source, GrabOrderID: req.GrabOrderID, TableNumber: req.TableNumber,
@@ -305,6 +307,7 @@ func writeOrderError(c *gin.Context, err error) {
 		errors.Is(err, service.ErrMenuNotExist),
 		errors.Is(err, service.ErrMenuInactive),
 		errors.Is(err, service.ErrVariantRequired),
+		errors.Is(err, service.ErrRiceNotOptional),
 		errors.Is(err, service.ErrVariantNotExist),
 		errors.Is(err, service.ErrInsufficientPaid),
 		errors.Is(err, service.ErrEmptyItems),

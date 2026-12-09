@@ -39,7 +39,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
   let categories = [];
   let activeCat = null;
-  // Baris pesanan: {menuId, variantId, name, variantName, price, qty, note}
+  // Baris pesanan: {menuId, variantId, name, variantName, base, riceOptional, riceCut, withoutRice, qty, note}
+  // base = harga menu/varian; bila tanpa nasi, harga dipotong riceCut (sama seperti hitungan server).
   let cart = [];
   let type = "dine_in"; // dine_in | takeaway
   let pay = "cash"; // cash | qris (Grab otomatis dibayar lewat Grab)
@@ -114,39 +115,109 @@ document.addEventListener("DOMContentLoaded", () => {
     return lo === hi ? rp(lo) : rp(lo) + " – " + rp(hi);
   }
 
+  const findMenu = (id) => {
+    for (const c of categories) {
+      const m = c.menus.find((x) => x.id === id);
+      if (m) return m;
+    }
+    return null;
+  };
+  const variantPrice = (m, v) => (v && v.price !== null ? v.price : m.price);
+  const priceOf = (l) => Math.max(0, l.base - (l.withoutRice ? l.riceCut : 0));
+
+  // riceBox: centang "Pakai nasi" (bawaan tercentang) untuk menu yang bisa tanpa nasi.
+  function riceBox(m, withRice, onChange) {
+    const cb = h("input", { type: "checkbox", checked: withRice });
+    cb.addEventListener("change", () => onChange(cb.checked));
+    return h("label", { class: "rice-check" }, cb,
+      h("span", {}, h("b", {}, "Pakai nasi"), h("small", {}, "Hapus centang bila tanpa nasi (−" + rp(m.no_rice_discount) + ")")));
+  }
+
+  // pickMenu: menu biasa langsung masuk keranjang (pakai nasi bila ada pilihan nasi).
+  // Menu bervarian membuka dialog pilih varian, lengkap dengan centang "Pakai nasi" bila ada.
   function pickMenu(m) {
     if (!m.variants.length) {
-      addToCart(m, null);
+      addToCart(m, null, false);
       return;
     }
+    let withRice = true;
     const dlg = h("dialog", { class: "dialog-sm" });
     const close = modal(dlg);
-    dlg.append(
+    const grid = h("div", { class: "variant-grid" });
+    const paint = () => grid.replaceChildren(...m.variants.map((v) => {
+      const price = Math.max(0, variantPrice(m, v) - (m.rice_optional && !withRice ? m.no_rice_discount : 0));
+      return h("button", { type: "button", onclick: () => { close(); addToCart(m, v, m.rice_optional && !withRice); } },
+        h("strong", {}, v.name), h("span", { class: "num" }, rp(price)));
+    }));
+    paint();
+    App.fill(dlg,
       dialogHead("Pilih varian " + m.name, close),
-      h("div", { class: "variant-grid" }, m.variants.map((v) =>
-        h("button", { type: "button", onclick: () => { close(); addToCart(m, v); } },
-          h("strong", {}, v.name),
-          h("span", { class: "num" }, rp(v.price === null ? m.price : v.price))))),
+      m.rice_optional ? riceBox(m, withRice, (on) => { withRice = on; paint(); }) : null,
+      grid,
     );
   }
 
   /* ---------------- pesanan ---------------- */
 
-  function addToCart(m, v) {
+  function addToCart(m, v, withoutRice) {
     const variantId = v ? v.id : null;
     // Gabungkan dengan baris yang sama hanya bila baris itu belum punya catatan,
     // agar 1 "tidak pedas" dan 1 normal tetap dua baris.
-    const line = cart.find((l) => l.menuId === m.id && l.variantId === variantId && !l.note);
+    const line = cart.find((l) => l.menuId === m.id && l.variantId === variantId && l.withoutRice === withoutRice && !l.note);
     if (line) line.qty++;
     else cart.push({
       menuId: m.id, variantId, name: m.name, variantName: v ? v.name : "",
-      price: v && v.price !== null ? v.price : m.price, qty: 1, note: "",
+      base: variantPrice(m, v), riceOptional: !!m.rice_optional, riceCut: m.no_rice_discount || 0,
+      withoutRice, qty: 1, note: "",
     });
     renderCart();
     renderMenu();
   }
 
-  const total = () => cart.reduce((t, l) => t + l.price * l.qty, 0);
+  // editLine: ketuk nama item di keranjang untuk mengganti varian atau pilihan nasi.
+  function editLine(l) {
+    const m = findMenu(l.menuId);
+    if (!m) {
+      toast("Menu ini sudah tidak tersedia, jadi pilihannya tidak bisa diubah", "error");
+      return;
+    }
+    let variantId = l.variantId;
+    let withRice = !l.withoutRice;
+    const dlg = h("dialog", { class: "dialog-sm" });
+    const close = modal(dlg);
+    const grid = h("div", { class: "variant-grid" });
+    const priceText = h("b", { class: "num" });
+    const paint = () => {
+      const v = m.variants.find((x) => x.id === variantId) || null;
+      priceText.textContent = rp(Math.max(0, variantPrice(m, v) - (m.rice_optional && !withRice ? m.no_rice_discount : 0)));
+      grid.replaceChildren(...m.variants.map((x) =>
+        h("button", { type: "button", class: x.id === variantId ? "is-picked" : "", "aria-pressed": String(x.id === variantId), onclick: () => { variantId = x.id; paint(); } },
+          h("strong", {}, x.name), h("span", { class: "num" }, rp(variantPrice(m, x))))));
+    };
+    paint();
+    const save = h("button", { type: "button" }, "Simpan");
+    save.addEventListener("click", () => {
+      const v = m.variants.find((x) => x.id === variantId) || null;
+      Object.assign(l, {
+        variantId: v ? v.id : null, variantName: v ? v.name : "", base: variantPrice(m, v),
+        riceOptional: !!m.rice_optional, riceCut: m.no_rice_discount || 0,
+        withoutRice: !!m.rice_optional && !withRice,
+      });
+      close();
+      renderCart();
+    });
+    App.fill(dlg,
+      dialogHead("Ubah " + m.name, close),
+      m.variants.length ? h("p", { class: "section-label" }, "Varian") : null,
+      m.variants.length ? grid : null,
+      m.rice_optional ? riceBox(m, withRice, (on) => { withRice = on; paint(); }) : null,
+      !m.variants.length && !m.rice_optional ? h("p", { class: "muted" }, "Menu ini tidak punya pilihan. Ubah jumlah dan catatan langsung di keranjang.") : null,
+      h("div", { class: "sum-row edit-price" }, h("span", {}, "Harga per porsi"), priceText),
+      h("div", { class: "dialog-actions" }, h("button", { type: "button", class: "btn-light", onclick: () => close() }, "Batal"), save),
+    );
+  }
+
+  const total = () => cart.reduce((t, l) => t + priceOf(l) * l.qty, 0);
 
   function renderCart() {
     const box = $("#cartLines");
@@ -156,16 +227,24 @@ document.addEventListener("DOMContentLoaded", () => {
       box.replaceChildren(...cart.map((l, i) => {
         const note = h("input", { class: "note-input", value: l.note, placeholder: "+ Catatan, misal: tidak pedas", maxlength: "200", "aria-label": "Catatan " + l.name });
         note.addEventListener("input", () => (l.note = note.value));
+        let rice = null;
+        if (l.riceOptional) {
+          const cb = h("input", { type: "checkbox", checked: !l.withoutRice, "aria-label": "Pakai nasi untuk " + l.name });
+          cb.addEventListener("change", () => { l.withoutRice = !cb.checked; renderCart(); });
+          rice = h("label", { class: "cl-rice" + (l.withoutRice ? " is-off" : "") }, cb, l.withoutRice ? "Tanpa nasi" : "Pakai nasi");
+        }
         return h("div", { class: "cart-line" },
           h("div", {},
-            h("div", { class: "cl-name" }, l.name, l.variantName ? h("span", { class: "vname" }, " · " + l.variantName) : null),
-            h("div", { class: "cl-each num" }, rp(l.price))),
+            h("button", { type: "button", class: "cl-name", title: "Ketuk untuk mengubah pilihan", "aria-label": "Ubah " + l.name + (l.variantName ? " " + l.variantName : ""), onclick: () => editLine(l) },
+              l.name, l.variantName ? h("span", { class: "vname" }, " · " + l.variantName) : null, icon("edit", "icon cl-edit")),
+            h("div", { class: "cl-each num" }, rp(priceOf(l)))),
           h("span", { class: "stepper" },
             h("button", { type: "button", "aria-label": "Kurangi " + l.name, onclick: () => changeQty(i, -1) }, icon(l.qty === 1 ? "trash" : "minus")),
             h("span", { class: "qty num" }, l.qty),
             h("button", { type: "button", "aria-label": "Tambah " + l.name, onclick: () => changeQty(i, 1) }, icon("plus"))),
+          rice,
           note,
-          h("div", { class: "cl-sub num" }, rp(l.price * l.qty)));
+          h("div", { class: "cl-sub num" }, rp(priceOf(l) * l.qty)));
       }));
     }
     const count = cart.reduce((t, l) => t + l.qty, 0);
@@ -246,10 +325,17 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
       editing = o;
-      cart = o.items.map((it) => ({
-        menuId: it.menu_item_id, variantId: it.variant_id, name: it.menu_name, variantName: it.variant_name,
-        price: it.price_at_order, qty: it.quantity, note: it.note,
-      }));
+      cart = o.items.map((it) => {
+        // Pakai harga menu saat ini bila menunya masih ada (server juga menghitung ulang saat disimpan).
+        const m = findMenu(it.menu_item_id);
+        const v = m ? m.variants.find((x) => x.id === it.variant_id) || null : null;
+        return {
+          menuId: it.menu_item_id, variantId: it.variant_id, name: it.menu_name, variantName: it.variant_name,
+          base: m ? variantPrice(m, v) : it.price_at_order + (it.without_rice && m ? m.no_rice_discount : 0),
+          riceOptional: m ? !!m.rice_optional : !!it.without_rice, riceCut: m ? m.no_rice_discount : 0,
+          withoutRice: !!it.without_rice, qty: it.quantity, note: it.note,
+        };
+      });
       $("#tableNo").value = o.table_number || "";
       $("#customer").value = o.customer_name || "";
       $("#grabCode").value = o.grab_order_id || "";
@@ -274,7 +360,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const src = source();
     const body = {
       source: src,
-      items: cart.map((l) => ({ menu_item_id: l.menuId, variant_id: l.variantId, quantity: l.qty, note: l.note.trim() })),
+      items: cart.map((l) => ({ menu_item_id: l.menuId, variant_id: l.variantId, quantity: l.qty, note: l.note.trim(), without_rice: l.withoutRice })),
     };
     if (src === "dine_in") body.table_number = $("#tableNo").value.trim();
     else body.customer_name = $("#customer").value.trim();

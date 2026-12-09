@@ -13,19 +13,20 @@ import (
 )
 
 var (
-	ErrCategoryNameRequired = errors.New("Nama kategori wajib diisi")
-	ErrCategoryNameTooLong  = errors.New("Nama kategori maksimal 50 huruf")
-	ErrCategoryNameTaken    = errors.New("Nama kategori sudah dipakai")
-	ErrCategoryIcon         = errors.New("Gambar kategori harus Makanan, Minuman, atau Snack")
-	ErrMenuNameRequired     = errors.New("Nama menu wajib diisi")
-	ErrMenuNameTooLong      = errors.New("Nama menu maksimal 100 huruf")
-	ErrMenuNameTaken        = errors.New("Nama menu sudah dipakai")
-	ErrMenuPriceInvalid     = errors.New("Harga harus antara Rp0 dan Rp10.000.000")
-	ErrMenuCategoryEmpty    = errors.New("Kategori wajib dipilih")
-	ErrVariantNameRequired  = errors.New("Nama varian wajib diisi")
-	ErrVariantNameTooLong   = errors.New("Nama varian maksimal 50 huruf")
-	ErrVariantNameTaken     = errors.New("Nama varian sudah dipakai di menu ini")
-	ErrOrderListEmpty       = errors.New("Daftar urutan kosong")
+	ErrCategoryNameRequired  = errors.New("Nama kategori wajib diisi")
+	ErrCategoryNameTooLong   = errors.New("Nama kategori maksimal 50 huruf")
+	ErrCategoryNameTaken     = errors.New("Nama kategori sudah dipakai")
+	ErrCategoryIcon          = errors.New("Gambar kategori harus Makanan, Minuman, atau Snack")
+	ErrMenuNameRequired      = errors.New("Nama menu wajib diisi")
+	ErrMenuNameTooLong       = errors.New("Nama menu maksimal 100 huruf")
+	ErrMenuNameTaken         = errors.New("Nama menu sudah dipakai")
+	ErrMenuPriceInvalid      = errors.New("Harga harus antara Rp0 dan Rp10.000.000")
+	ErrNoRiceDiscountInvalid = errors.New("Potongan harga tanpa nasi tidak boleh lebih dari harga menu")
+	ErrMenuCategoryEmpty     = errors.New("Kategori wajib dipilih")
+	ErrVariantNameRequired   = errors.New("Nama varian wajib diisi")
+	ErrVariantNameTooLong    = errors.New("Nama varian maksimal 50 huruf")
+	ErrVariantNameTaken      = errors.New("Nama varian sudah dipakai di menu ini")
+	ErrOrderListEmpty        = errors.New("Daftar urutan kosong")
 )
 
 const maxPrice = 10_000_000
@@ -192,6 +193,12 @@ func validateMenu(m *models.MenuItem) error {
 	}
 	if m.Price < 0 || m.Price > maxPrice {
 		return ErrMenuPriceInvalid
+	}
+	if !m.RiceOptional {
+		m.NoRiceDiscount = 0
+	}
+	if m.NoRiceDiscount < 0 || m.NoRiceDiscount > m.Price {
+		return ErrNoRiceDiscountInvalid
 	}
 	return nil
 }

@@ -41,16 +41,19 @@ type Category struct {
 }
 
 type MenuItem struct {
-	ID         int64         `json:"id"`
-	CategoryID int64         `json:"category_id"`
-	Name       string        `json:"name"`
-	Price      int           `json:"price"`
-	IsActive   bool          `json:"is_active"`
-	SortOrder  int           `json:"sort_order"`
-	ImageURL   *string       `json:"image_url"` // nil bila belum ada foto
-	Variants   []MenuVariant `json:"variants"`
-	CreatedAt  time.Time     `json:"created_at"`
-	UpdatedAt  time.Time     `json:"updated_at"`
+	ID         int64   `json:"id"`
+	CategoryID int64   `json:"category_id"`
+	Name       string  `json:"name"`
+	Price      int     `json:"price"`
+	IsActive   bool    `json:"is_active"`
+	SortOrder  int     `json:"sort_order"`
+	ImageURL   *string `json:"image_url"` // nil bila belum ada foto
+	// RiceOptional: kasir boleh memesan menu ini tanpa nasi; harganya dipotong NoRiceDiscount.
+	RiceOptional   bool          `json:"rice_optional"`
+	NoRiceDiscount int           `json:"no_rice_discount"`
+	Variants       []MenuVariant `json:"variants"`
+	CreatedAt      time.Time     `json:"created_at"`
+	UpdatedAt      time.Time     `json:"updated_at"`
 }
 
 type MenuVariant struct {

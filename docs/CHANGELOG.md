@@ -24,6 +24,8 @@ Tanggal: 9 Desember 2026. Revisi pemilik setelah uji coba: identitas mengikuti l
 
 ### Ditambahkan
 
+- **Menu asli kedai** (migrasi `013_menu_kedai.sql`): Nasi Goreng, Mie Tek-Tek (16), Kwetiau (16), Ayam, Jajanan, Minuman — 57 menu. Menu lama diarsipkan (soft delete), riwayat pesanan tetap utuh; migrasi tidak berjalan dua kali.
+- **Pilihan tanpa nasi** (migrasi `012_menu_rice_option.sql`): di Kelola Menu centang "Bisa tanpa nasi" dan isi potongan harga. Di kasir, centang "Pakai nasi" (bawaan tercentang) ada di dialog varian dan di setiap baris keranjang; ketuk nama item di keranjang untuk mengganti varian/nasi. Dapur dan struk menampilkan "Tanpa nasi". Ayam Goreng, Ayam Geprek, dan Ayam Spicy: tanpa nasi −Rp3.000.
 - **Riwayat untuk koki** (`/dapur/riwayat`): pesanan per tanggal tanpa nominal uang, waktu mulai/selesai masak, jumlah porsi, rata-rata lama masak.
 - **Cetak struk Bluetooth** (Web Bluetooth + ESC/POS 58 mm) dan **pratinjau struk** untuk setiap pesanan apa pun statusnya.
 - Migrasi `011_order_type_qris.sql`: kolom `orders.table_number`, sumber `takeaway`, metode bayar `qris`.

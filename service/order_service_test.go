@@ -548,3 +548,42 @@ func TestCreateOrder_JenisPesananDanPembayaran(t *testing.T) {
 		t.Errorf("bawa pulang tunai salah: %+v", o)
 	}
 }
+
+// Pilihan tanpa nasi: harga dipotong, tidak pernah di bawah nol, dan hanya untuk menu yang punya pilihan itu.
+func TestCreateOrder_TanpaNasi(t *testing.T) {
+	menus := menuBervarian()
+	for k, v := range menuContoh() {
+		menus[k] = v
+	}
+	geprek := menus[10]
+	geprek.RiceOptional, geprek.NoRiceDiscount = true, 3000
+	menus[10] = geprek
+	menus[12] = models.MenuItem{ID: 12, Name: "Nasi Putih", Price: 2000, IsActive: true, RiceOptional: true, NoRiceDiscount: 5000}
+	svc := NewOrderService(&mockOrderStore{menuPrices: menus})
+
+	o, err := svc.CreateOrder(context.Background(), tunai(50000,
+		models.OrderItem{MenuItemID: 10, VariantID: idPtr(103), Quantity: 2, WithoutRice: true}, // 17.000 - 3.000
+		models.OrderItem{MenuItemID: 10, VariantID: idPtr(101), Quantity: 1},                    // 15.000 pakai nasi
+		models.OrderItem{MenuItemID: 12, Quantity: 1, WithoutRice: true},                        // tidak boleh minus
+	))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Items[0].PriceAtOrder != 14000 || !o.Items[0].WithoutRice {
+		t.Errorf("tanpa nasi harus 14.000 dan tercatat: %+v", o.Items[0])
+	}
+	if o.Items[1].PriceAtOrder != 15000 || o.Items[1].WithoutRice {
+		t.Errorf("pakai nasi harus harga normal: %+v", o.Items[1])
+	}
+	if o.Items[2].PriceAtOrder != 0 {
+		t.Errorf("harga tidak boleh di bawah nol: %+v", o.Items[2])
+	}
+	if o.Total != 14000*2+15000 {
+		t.Errorf("total salah: %d", o.Total)
+	}
+
+	_, err = svc.CreateOrder(context.Background(), tunai(50000, models.OrderItem{MenuItemID: 1, Quantity: 1, WithoutRice: true}))
+	if !errors.Is(err, ErrRiceNotOptional) {
+		t.Errorf("menu tanpa pilihan nasi harus ditolak, dapat %v", err)
+	}
+}
