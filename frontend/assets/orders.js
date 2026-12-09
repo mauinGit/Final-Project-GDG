@@ -51,6 +51,35 @@ const Orders = (() => {
     );
   }
 
+  // setPickedUp: tandai pesanan Selesai sudah diambil pelanggan (atau urungkan).
+  async function setPickedUp(o, picked) {
+    try {
+      await api(`/api/orders/${o.id}/pickup`, { method: picked ? "POST" : "DELETE" });
+      if (!picked) toast(noPesanan(o.queue_number) + " kembali ke Siap diambil", "ok");
+    } catch (e) {
+      toast(e.message, "error");
+    }
+    await App.Queue.refresh();
+  }
+
+  // pickupBtn: tombol "Sudah diambil" untuk kasir; pesanan hilang dari Siap diambil, bisa diurungkan dari notifikasi.
+  function pickupBtn(o, onDone) {
+    const b = h("button", { type: "button", class: "btn-green btn-small" }, icon("check"), "Sudah diambil");
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try {
+        await api(`/api/orders/${o.id}/pickup`, { method: "POST" });
+        if (onDone) onDone(o);
+        else toast(noPesanan(o.queue_number) + " · " + who(o) + " sudah diambil", "ok", { label: "Urungkan", onClick: () => setPickedUp(o, false) });
+      } catch (e) {
+        toast(e.message, "error");
+        b.disabled = false;
+      }
+      await App.Queue.refresh();
+    });
+    return b;
+  }
+
   const receiptBtn = (o) =>
     h("button", { type: "button", class: "btn-light btn-small", onclick: () => Receipt.preview(o) }, icon("receipt"), "Struk");
 
@@ -96,5 +125,5 @@ const Orders = (() => {
     });
   }
 
-  return { card, who, kindBadge, statusBadge, receiptBtn, cancelDialog, STATUS_LABEL };
+  return { card, who, kindBadge, statusBadge, receiptBtn, pickupBtn, setPickedUp, cancelDialog, STATUS_LABEL };
 })();

@@ -1120,6 +1120,80 @@
                 }
             }
         },
+        "/orders/{id}/pickup": {
+            "post": {
+                "description": "Khusus kasir: pesanan Selesai sudah diserahkan ke pelanggan, lalu hilang dari daftar \"Siap diambil\". Status tetap Selesai.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "order"
+                ],
+                "summary": "Tandai sudah diambil",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID pesanan",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.Order"
+                        }
+                    },
+                    "404": {
+                        "description": "Pesanan tidak ditemukan",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Pesanan belum selesai",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "description": "Khusus kasir: pesanan kembali ke daftar \"Siap diambil\" (mis. salah tekan).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "order"
+                ],
+                "summary": "Batalkan tanda sudah diambil",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "ID pesanan",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/models.Order"
+                        }
+                    }
+                }
+            }
+        },
         "/orders/{id}/status": {
             "patch": {
                 "description": "Khusus koki: pending ke cooking, lalu cooking ke done. Tidak bisa dilompati atau dimundurkan.",
@@ -2058,6 +2132,9 @@
                 "order_date": {
                     "type": "string"
                 },
+                "picked_up_at": {
+                    "type": "string"
+                },
                 "queue_number": {
                     "type": "integer"
                 },
@@ -2232,6 +2309,10 @@
                     "type": "string"
                 },
                 "payment_method": {
+                    "type": "string"
+                },
+                "picked_up_at": {
+                    "description": "diserahkan ke pelanggan; nil = masih Siap diambil",
                     "type": "string"
                 },
                 "queue_number": {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -20,6 +21,7 @@ var (
 	ErrStatusChanged   = errors.New("status pesanan sudah berubah")
 	ErrUndoExpired     = errors.New("batas waktu membatalkan langkah sudah lewat")
 	ErrGrabCodeTaken   = errors.New("kode pesanan Grab sudah pernah dipakai")
+	ErrOrderNotDone    = errors.New("pesanan belum selesai dimasak")
 )
 
 // queueLockKey menjaga agar dua kasir yang menyimpan bersamaan tidak mendapat nomor yang sama.
@@ -36,7 +38,7 @@ func NewOrderRepository(db *pgxpool.Pool) *OrderRepository {
 const orderColumns = `id, queue_number, order_date::text, source, COALESCE(grab_order_id, ''),
 	COALESCE(table_number, ''), COALESCE(customer_name, ''), status, COALESCE(cancel_reason, ''), is_edited, cashier_id,
 	subtotal, discount, total, payment_method, amount_paid, change_amount,
-	confirmed_at, cooking_at, done_at, cancelled_at, created_at, updated_at`
+	confirmed_at, cooking_at, done_at, cancelled_at, created_at, updated_at, picked_up_at`
 
 func scanOrder(row pgx.Row) (*models.Order, error) {
 	var o models.Order
@@ -44,7 +46,7 @@ func scanOrder(row pgx.Row) (*models.Order, error) {
 	err := row.Scan(&o.ID, &o.QueueNumber, &o.OrderDate, &o.Source, &o.GrabOrderID,
 		&o.TableNumber, &o.CustomerName, &o.Status, &o.CancelReason, &o.IsEdited, &o.CashierID,
 		&o.Subtotal, &o.Discount, &o.Total, &o.PaymentMethod, &o.AmountPaid, &o.ChangeAmount,
-		&o.ConfirmedAt, &o.CookingAt, &o.DoneAt, &o.CancelledAt, &o.CreatedAt, &o.UpdatedAt)
+		&o.ConfirmedAt, &o.CookingAt, &o.DoneAt, &o.CancelledAt, &o.CreatedAt, &o.UpdatedAt, &o.PickedUpAt)
 	if err != nil {
 		return nil, err
 	}
@@ -179,6 +181,23 @@ func (r *OrderRepository) whyNotChanged(ctx context.Context, id int64, otherwise
 	return otherwise
 }
 
+// SetPickedUp menandai pesanan Selesai sudah diambil pelanggan (picked=true) atau membatalkan tanda itu.
+func (r *OrderRepository) SetPickedUp(ctx context.Context, id int64, picked bool) (*models.Order, error) {
+	o, err := scanOrder(r.db.QueryRow(ctx, `
+		UPDATE orders SET
+		  picked_up_at = CASE WHEN $2 THEN COALESCE(picked_up_at, now()) ELSE NULL END,
+		  updated_at = now()
+		WHERE id = $1 AND status = 'done'
+		RETURNING `+orderColumns, id, picked))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, r.whyNotChanged(ctx, id, ErrOrderNotDone)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return o, r.attachItems(ctx, []*models.Order{o})
+}
+
 // Transition memindahkan status dari `from` ke `to` secara atomik dan mencatat waktunya.
 // Jika status sudah bukan `from` (misalnya kasir dan koki menekan bersamaan), hasilnya ErrStatusChanged.
 func (r *OrderRepository) Transition(ctx context.Context, id int64, from, to, reason string) (*models.Order, error) {
@@ -220,6 +239,7 @@ func (r *OrderRepository) Undo(ctx context.Context, id int64, window time.Durati
 		  status     = CASE status WHEN 'cooking' THEN 'pending' ELSE 'cooking' END,
 		  cooking_at = CASE status WHEN 'cooking' THEN NULL ELSE cooking_at END,
 		  done_at    = NULL,
+		  picked_up_at = NULL,
 		  updated_at = now()
 		WHERE id = $1 AND (
 		  (status = 'cooking' AND cooking_at > now() - make_interval(secs => $2)) OR
@@ -246,6 +266,8 @@ type OrderFilter struct {
 	// Search mencari nomor pesanan (mis. "12" atau "#012"), Kode Pesanan Grab,
 	// nama pelanggan, atau nomor meja.
 	Search string
+	// Ready hanya mengambil pesanan Selesai yang belum diambil pelanggan.
+	Ready bool
 	// Active hanya mengambil pesanan Menunggu dan Sedang Dimasak,
 	// diurutkan dari yang paling lama (FIFO) untuk antrean dapur.
 	Active bool
@@ -256,6 +278,36 @@ type OrderFilter struct {
 func likePattern(s string) string {
 	s = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(strings.ToUpper(s))
 	return "%" + s + "%"
+}
+
+// tablePrefix menangkap "Meja 7", "meja7", atau "MJ 7" agar cukup nomor mejanya yang dicari.
+var tablePrefix = regexp.MustCompile(`(?i)^(meja|mj)\s*`)
+
+// searchCond menyusun syarat pencarian: nomor pesanan ("12" / "#012"), nomor meja ("7" / "Meja 7"),
+// nama pelanggan, Kode Grab, atau nama menu di dalam pesanan. Huruf besar/kecil tidak berpengaruh.
+func searchCond(q string, n *int, args *[]any) string {
+	arg := func(v any) string {
+		*args = append(*args, v)
+		*n++
+		return fmt.Sprintf("$%d", *n-1)
+	}
+
+	if m := tablePrefix.FindString(q); m != "" && len(q) > len(m) {
+		return "UPPER(table_number) = UPPER(" + arg(strings.TrimSpace(q[len(m):])) + ")"
+	}
+
+	like := arg(likePattern(q))
+	conds := []string{
+		"UPPER(grab_order_id) LIKE " + like,
+		"UPPER(customer_name) LIKE " + like,
+		"UPPER(table_number) = UPPER(" + arg(q) + ")",
+		"EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = orders.id AND UPPER(oi.menu_name) LIKE " + like + ")",
+	}
+	num := strings.TrimLeft(strings.TrimPrefix(q, "#"), "0")
+	if v, err := strconv.Atoi(num); err == nil && v > 0 && len(num) <= 5 {
+		conds = append([]string{"queue_number = " + arg(v)}, conds...)
+	}
+	return strings.Join(conds, " OR ")
 }
 
 func (r *OrderRepository) FindAll(ctx context.Context, f OrderFilter) ([]models.Order, int, error) {
@@ -284,20 +336,13 @@ func (r *OrderRepository) FindAll(ctx context.Context, f OrderFilter) ([]models.
 		add("source = $%d", f.Source)
 	}
 	if q := strings.TrimSpace(f.Search); q != "" {
-		// Teks dicocokkan dengan kode Grab dan nama pelanggan; nomor meja harus sama persis.
-		cond := fmt.Sprintf("UPPER(grab_order_id) LIKE $%d OR UPPER(customer_name) LIKE $%d OR UPPER(table_number) = UPPER($%d)", n, n, n+1)
-		args = append(args, likePattern(q), q)
-		n += 2
-		num := strings.TrimLeft(strings.TrimPrefix(q, "#"), "0")
-		if v, err := strconv.Atoi(num); err == nil && v > 0 && len(num) <= 5 {
-			cond = fmt.Sprintf("queue_number = $%d OR ", n) + cond
-			args = append(args, v)
-			n++
-		}
-		where += " AND (" + cond + ")"
+		where += " AND (" + searchCond(q, &n, &args) + ")"
 	}
 	if f.Active {
 		where += " AND status IN ('pending', 'cooking')"
+	}
+	if f.Ready {
+		where += " AND status = 'done' AND picked_up_at IS NULL"
 	}
 
 	order := " ORDER BY created_at DESC, id DESC"

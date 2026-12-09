@@ -55,8 +55,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const PAY_BADGE = { cash: ["badge-cash", "Tunai"], qris: ["badge-qris", "QRIS"], grab: ["badge-grab", "Grab"], non_cash: ["", "Non-tunai"] };
 
+  let seq = 0; // hanya jawaban permintaan terakhir yang dipakai (ketikan cepat tidak saling menimpa)
   async function loadTx(reset) {
-    if (reset) { page = 1; rows = []; }
+    const my = ++seq;
+    if (reset) page = 1;
     const [f, t] = range();
     const q = $("#q").value.trim();
     const params = new URLSearchParams({ from: f, to: t, page, limit: PAGE });
@@ -64,7 +66,8 @@ document.addEventListener("DOMContentLoaded", () => {
     if (q) params.set("q", q);
     try {
       const res = await api("/api/orders?" + params);
-      rows = rows.concat(res.data || []);
+      if (my !== seq) return;
+      rows = reset ? (res.data || []) : rows.concat(res.data || []);
       $("#txCount").textContent = "(" + res.meta.total_items + ")";
       $("#moreBtn").classList.toggle("hidden", page >= res.meta.total_pages);
       renderTx();
@@ -75,7 +78,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function renderTx() {
     if (!rows.length) {
-      $("#txTable").replaceChildren(h("p", { class: "empty-state" }, icon("receipt"), "Belum ada transaksi pada rentang ini."));
+      const q = $("#q").value.trim();
+      $("#txTable").replaceChildren(h("p", { class: "empty-state" }, icon("receipt"), q
+        ? "Tidak ada transaksi yang cocok dengan “" + q + "” pada rentang ini. Coba nomor pesanan, nomor meja (mis. 7 atau Meja 7), nama pelanggan, kode Grab, atau nama menu."
+        : "Belum ada transaksi pada rentang ini."));
       return;
     }
     const multiDay = range()[0] !== range()[1];

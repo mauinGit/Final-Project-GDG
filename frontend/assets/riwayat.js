@@ -23,7 +23,8 @@ document.addEventListener("DOMContentLoaded", () => {
   function timeline(o) {
     if (o.status === "done" && o.cooking_at && o.done_at) {
       return h("div", { class: "oc-timeline" }, icon("clock"),
-        "Masak " + jam(o.cooking_at) + " · Selesai " + jam(o.done_at) + " · " + minutes(o.cooking_at, o.done_at) + " menit");
+        "Masak " + jam(o.cooking_at) + " · Selesai " + jam(o.done_at) + " · " + minutes(o.cooking_at, o.done_at) + " menit" +
+        (o.picked_up_at ? " · Diambil " + jam(o.picked_up_at) : ""));
     }
     return null;
   }
@@ -54,7 +55,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
+  let seq = 0; // hanya jawaban permintaan terakhir yang dipakai
   async function load(more = false) {
+    const my = ++seq;
     page = more ? page + 1 : 1;
     const date = $("#date").value || today();
     const q = $("#q").value.trim();
@@ -64,6 +67,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!more) loadStats(date);
     try {
       const r = await api("/api/orders?" + params);
+      if (my !== seq) return;
       const cards = (r.data || []).map((o) => Orders.card(o, [], timeline(o)));
       if (!more) {
         $("#list").replaceChildren(...(cards.length ? cards : [h("p", { class: "empty-state" },

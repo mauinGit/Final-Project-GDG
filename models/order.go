@@ -58,6 +58,7 @@ type Order struct {
 	ConfirmedAt   *time.Time  `json:"confirmed_at"`
 	CookingAt     *time.Time  `json:"cooking_at"`
 	DoneAt        *time.Time  `json:"done_at"`
+	PickedUpAt    *time.Time  `json:"picked_up_at"` // diserahkan ke pelanggan; nil = masih Siap diambil
 	CancelledAt   *time.Time  `json:"cancelled_at"`
 	CreatedAt     time.Time   `json:"created_at"`
 	UpdatedAt     time.Time   `json:"updated_at"`
@@ -88,6 +89,7 @@ type KitchenOrder struct {
 	ConfirmedAt  *time.Time    `json:"confirmed_at"`
 	CookingAt    *time.Time    `json:"cooking_at"`
 	DoneAt       *time.Time    `json:"done_at"`
+	PickedUpAt   *time.Time    `json:"picked_up_at"`
 	CreatedAt    time.Time     `json:"created_at"`
 	UpdatedAt    time.Time     `json:"updated_at"`
 	Items        []KitchenItem `json:"items"`
@@ -102,7 +104,7 @@ func (o Order) ForKitchen() KitchenOrder {
 	return KitchenOrder{
 		ID: o.ID, QueueNumber: o.QueueNumber, OrderDate: o.OrderDate, Source: o.Source,
 		GrabOrderID: o.GrabOrderID, TableNumber: o.TableNumber, CustomerName: o.CustomerName, Status: o.Status, IsEdited: o.IsEdited,
-		ConfirmedAt: o.ConfirmedAt, CookingAt: o.CookingAt, DoneAt: o.DoneAt,
+		ConfirmedAt: o.ConfirmedAt, CookingAt: o.CookingAt, DoneAt: o.DoneAt, PickedUpAt: o.PickedUpAt,
 		CreatedAt: o.CreatedAt, UpdatedAt: o.UpdatedAt, Items: items,
 	}
 }

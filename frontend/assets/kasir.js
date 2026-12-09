@@ -12,24 +12,33 @@ document.addEventListener("DOMContentLoaded", () => {
     let stop = () => {};
     const close = modal(dlg, () => stop());
     const list = h("div", { class: "ready-list" });
+    const picked = new Map(); // pesanan yang baru ditandai diambil selama dialog terbuka (bisa diurungkan)
+    let last = null;
     const paint = (s) => {
-      const done = [...s.doneList].sort((a, b) => new Date(b.done_at || 0) - new Date(a.done_at || 0));
+      last = s;
+      const done = [...s.doneList, ...[...picked.values()].filter((p) => !s.doneList.some((o) => o.id === p.id))]
+        .sort((a, b) => new Date(b.done_at || 0) - new Date(a.done_at || 0));
       if (!done.length) {
-        list.replaceChildren(h("p", { class: "empty-state" }, "Belum ada pesanan yang selesai dimasak hari ini."));
+        list.replaceChildren(h("p", { class: "empty-state" }, "Tidak ada pesanan yang menunggu diambil."));
         return;
       }
-      list.replaceChildren(...done.map((o) => h("div", { class: "ready-item" },
-        h("span", { class: "ri-no num" }, noPesanan(o.queue_number)),
-        h("span", { class: "ri-main" },
-          h("b", {}, Orders.who(o)),
-          h("small", {}, (o.items || []).map((it) => it.quantity + "× " + it.menu_name).join(", ")),
-          h("small", {}, "Selesai " + App.jam(o.done_at))),
-        Orders.receiptBtn(o))));
+      list.replaceChildren(...done.map((o) => {
+        const gone = picked.has(o.id) && !s.doneList.some((x) => x.id === o.id);
+        return h("div", { class: "ready-item" + (gone ? " is-picked" : "") },
+          h("span", { class: "ri-no num" }, noPesanan(o.queue_number)),
+          h("span", { class: "ri-main" },
+            h("b", {}, Orders.who(o)),
+            h("small", {}, (o.items || []).map((it) => it.quantity + "× " + it.menu_name + (it.without_rice ? " (tanpa nasi)" : "")).join(", ")),
+            h("small", {}, gone ? "Sudah diambil" : "Selesai " + App.jam(o.done_at))),
+          gone
+            ? h("button", { type: "button", class: "btn-light btn-small", onclick: async () => { picked.delete(o.id); await Orders.setPickedUp(o, false); } }, icon("undo"), "Urungkan")
+            : [Orders.receiptBtn(o), Orders.pickupBtn(o, (x) => { picked.set(x.id, x); if (last) paint(last); })]);
+      }));
     };
     stop = App.Queue.subscribe(paint);
     dlg.append(
       dialogHead("Siap diambil", close),
-      h("p", { class: "muted mb-1" }, "Pesanan yang sudah selesai dimasak hari ini, terbaru di atas."),
+      h("p", { class: "muted mb-1" }, "Pesanan yang sudah selesai dimasak dan belum diambil, terbaru di atas. Tekan Sudah diambil setelah makanan diserahkan."),
       list,
       h("div", { class: "dialog-actions" },
         h("a", { class: "btn btn-light", href: "/dapur" }, icon("dapur"), "Buka antrean dapur"),

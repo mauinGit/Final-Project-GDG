@@ -52,6 +52,7 @@ type OrderStore interface {
 	FindByID(ctx context.Context, id int64) (*models.Order, error)
 	Transition(ctx context.Context, id int64, from, to, reason string) (*models.Order, error)
 	Undo(ctx context.Context, id int64, window time.Duration) (*models.Order, error)
+	SetPickedUp(ctx context.Context, id int64, picked bool) (*models.Order, error)
 	FindMenuPrices(ctx context.Context, ids []int64) (map[int64]models.MenuItem, error)
 }
 
@@ -359,6 +360,12 @@ func (s *OrderService) CancelOrder(ctx context.Context, id int64, reason string)
 		return nil, ErrNotEditable
 	}
 	return o, err
+}
+
+// MarkPickedUp menandai pesanan Selesai sudah diserahkan ke pelanggan (atau membatalkan tandanya),
+// sehingga hilang dari daftar "Siap diambil". Hanya untuk pesanan berstatus Selesai.
+func (s *OrderService) MarkPickedUp(ctx context.Context, id int64, picked bool) (*models.Order, error) {
+	return s.repo.SetPickedUp(ctx, id, picked)
 }
 
 func isValidStatus(status string) bool {

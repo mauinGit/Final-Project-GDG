@@ -112,6 +112,8 @@ func SetupRouter(d Deps) *gin.Engine {
 			k.POST("/orders", d.Order.Create)
 			k.PUT("/orders/:id", d.Order.Update)
 			k.POST("/orders/:id/cancel", d.Order.Cancel)
+			k.POST("/orders/:id/pickup", d.Order.PickUp)
+			k.DELETE("/orders/:id/pickup", d.Order.UndoPickUp)
 
 			k.GET("/menu", d.Menu.List)
 			k.POST("/menu", d.Menu.CreateMenu)

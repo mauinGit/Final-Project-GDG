@@ -76,6 +76,10 @@ func (m *mockOrderStore) Undo(ctx context.Context, id int64, window time.Duratio
 	return &models.Order{ID: id, Status: models.StatusPending}, nil
 }
 
+func (m *mockOrderStore) SetPickedUp(ctx context.Context, id int64, picked bool) (*models.Order, error) {
+	return &models.Order{ID: id, Status: models.StatusDone}, nil
+}
+
 func (m *mockOrderStore) FindMenuPrices(ctx context.Context, ids []int64) (map[int64]models.MenuItem, error) {
 	if m.menuPricesErr != nil {
 		return nil, m.menuPricesErr
