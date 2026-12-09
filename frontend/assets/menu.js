@@ -62,6 +62,7 @@ document.addEventListener("DOMContentLoaded", () => {
         h("span", { class: "mm-name" }, m.name),
         h("span", { class: "mm-price num" }, rp(m.price)),
         m.variants.length ? h("span", { class: "mm-var" }, m.variants.length + " varian: " + m.variants.map((v) => v.name).join(", ")) : null,
+        m.rice_optional ? h("span", { class: "mm-var" }, "Bisa tanpa nasi (−" + rp(m.no_rice_discount) + ")") : null,
         h("div", { class: "mm-actions" },
           h("button", { type: "button", class: "btn-light btn-small", onclick: () => menuDialog(m, c) }, icon("edit"), h("span", {}, "Edit")),
           h("button", { type: "button", class: "icon-btn danger", "aria-label": "Hapus " + m.name, title: "Hapus", onclick: () => deleteMenu(m) }, icon("trash")))));
@@ -120,6 +121,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const catSel = h("select", { id: "m_cat" }, categories.map((c) =>
       h("option", { value: c.id, selected: c.id === (cat ? cat.id : filter || categories[0].id) }, c.name)));
     const active = h("input", { type: "checkbox", checked: m ? m.is_active : true });
+    // Pilihan tanpa nasi: kasir bisa menghapus centang "Pakai nasi"; harga dipotong sebesar potongan.
+    const riceOpt = h("input", { type: "checkbox", checked: m ? m.rice_optional : false });
+    const riceCut = h("input", { id: "m_ricecut", type: "number", inputmode: "numeric", min: "0", value: m && m.rice_optional ? m.no_rice_discount : 3000, placeholder: "3000" });
+    const riceField = h("div", { class: "field rice-cut" + (riceOpt.checked ? "" : " hidden") },
+      h("label", { for: "m_ricecut" }, "Potongan harga bila tanpa nasi (Rp)"), riceCut);
+    riceOpt.addEventListener("change", () => riceField.classList.toggle("hidden", !riceOpt.checked));
 
     const kind = () => (categories.find((c) => c.id === parseInt(catSel.value, 10)) || {}).icon;
     const preview = h("span", {});
@@ -172,6 +179,8 @@ document.addEventListener("DOMContentLoaded", () => {
         h("div", { class: "field" }, h("label", { for: "m_price" }, "Harga (Rp) ", h("span", { class: "req" }, "*")), price)),
       h("div", { class: "field" }, h("label", { for: "m_cat" }, "Kategori ", h("span", { class: "req" }, "*")), catSel),
       h("label", { class: "switch-line" }, h("span", {}, h("b", {}, "Tersedia"), h("span", { class: "hint" }, " — matikan bila menu sedang habis")), active),
+      h("label", { class: "switch-line" }, h("span", {}, h("b", {}, "Bisa tanpa nasi"), h("span", { class: "hint" }, " — kasir bisa menghapus centang “Pakai nasi”")), riceOpt),
+      riceField,
       h("div", { class: "section-label" }, h("span", {}, "Varian ", h("span", { class: "muted small" }, "(opsional, mis. level pedas)")),
         h("button", { type: "button", class: "btn-light btn-small", onclick: () => addVarRow(null) }, icon("plus"), "Tambah varian")),
       varRows,
@@ -186,7 +195,10 @@ document.addEventListener("DOMContentLoaded", () => {
       err.textContent = "";
       save.disabled = true;
       try {
-        const body = { name: name.value.trim(), price: parsePrice(price.value), category_id: parseInt(catSel.value, 10) };
+        const body = {
+          name: name.value.trim(), price: parsePrice(price.value), category_id: parseInt(catSel.value, 10),
+          rice_optional: riceOpt.checked, no_rice_discount: riceOpt.checked ? parsePrice(riceCut.value) : 0,
+        };
         if (!body.name) throw new Error("Nama menu wajib diisi");
         const saved = isNew
           ? await api("/api/menu", { method: "POST", body })

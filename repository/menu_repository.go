@@ -64,6 +64,7 @@ func (r *MenuRepository) ListCategories(ctx context.Context, includeInactive boo
 
 	menus, err := r.queryMenus(ctx, `
 		SELECT m.id, m.category_id, m.name, m.price, m.is_active, m.sort_order, m.created_at, m.updated_at,
+			m.rice_optional, m.no_rice_discount,
 			`+imageVersion+`
 		FROM menu_items m
 		JOIN categories c ON c.id = m.category_id AND c.deleted_at IS NULL
@@ -108,7 +109,7 @@ func (r *MenuRepository) queryMenus(ctx context.Context, query string, args ...a
 		var m models.MenuItem
 		var version *int64
 		if err := rows.Scan(&m.ID, &m.CategoryID, &m.Name, &m.Price, &m.IsActive,
-			&m.SortOrder, &m.CreatedAt, &m.UpdatedAt, &version); err != nil {
+			&m.SortOrder, &m.CreatedAt, &m.UpdatedAt, &m.RiceOptional, &m.NoRiceDiscount, &version); err != nil {
 			return nil, err
 		}
 		m.ImageURL = imageURL(m.ID, version)
@@ -224,11 +225,11 @@ func (r *MenuRepository) CreateMenu(ctx context.Context, m *models.MenuItem) err
 		return err
 	}
 	err := r.pool.QueryRow(ctx, `
-		INSERT INTO menu_items (category_id, name, price, sort_order)
-		VALUES ($1, $2, $3,
+		INSERT INTO menu_items (category_id, name, price, rice_optional, no_rice_discount, sort_order)
+		VALUES ($1, $2, $3, $4, $5,
 			(SELECT COALESCE(MAX(sort_order), 0) + 1 FROM menu_items WHERE category_id = $1 AND deleted_at IS NULL))
 		RETURNING id, is_active, sort_order, created_at, updated_at`,
-		m.CategoryID, m.Name, m.Price).
+		m.CategoryID, m.Name, m.Price, m.RiceOptional, m.NoRiceDiscount).
 		Scan(&m.ID, &m.IsActive, &m.SortOrder, &m.CreatedAt, &m.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("gagal menyimpan menu: %w", err)
@@ -240,6 +241,7 @@ func (r *MenuRepository) CreateMenu(ctx context.Context, m *models.MenuItem) err
 func (r *MenuRepository) FindMenuByID(ctx context.Context, id int64) (*models.MenuItem, error) {
 	menus, err := r.queryMenus(ctx, `
 		SELECT m.id, m.category_id, m.name, m.price, m.is_active, m.sort_order, m.created_at, m.updated_at,
+			m.rice_optional, m.no_rice_discount,
 			`+imageVersion+`
 		FROM menu_items m WHERE m.id = $1 AND m.deleted_at IS NULL`, id)
 	if err != nil {
@@ -274,10 +276,12 @@ func (r *MenuRepository) UpdateMenu(ctx context.Context, m *models.MenuItem) err
 				ELSE (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM menu_items WHERE category_id = $3 AND deleted_at IS NULL)
 			END,
 			category_id = $3,
+			rice_optional = $5,
+			no_rice_discount = $6,
 			updated_at = now()
 		WHERE id = $4 AND deleted_at IS NULL
 		RETURNING is_active, sort_order, created_at, updated_at`,
-		m.Name, m.Price, m.CategoryID, m.ID).
+		m.Name, m.Price, m.CategoryID, m.ID, m.RiceOptional, m.NoRiceDiscount).
 		Scan(&m.IsActive, &m.SortOrder, &m.CreatedAt, &m.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrMenuItemNotFound

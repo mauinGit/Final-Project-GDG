@@ -1730,8 +1730,15 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "no_rice_discount": {
+                    "type": "integer"
+                },
                 "price": {
                     "type": "integer"
+                },
+                "rice_optional": {
+                    "description": "RiceOptional \u0026 NoRiceDiscount: pilihan \"tanpa nasi\". Saat PATCH, kosong berarti tidak diubah.",
+                    "type": "boolean"
                 }
             }
         },
@@ -1755,6 +1762,10 @@ const docTemplate = `{
                 },
                 "variant_id": {
                     "type": "integer"
+                },
+                "without_rice": {
+                    "description": "WithoutRice: pesan tanpa nasi (hanya menu dengan rice_optional); harga otomatis dipotong.",
+                    "type": "boolean"
                 }
             }
         },
@@ -2012,6 +2023,9 @@ const docTemplate = `{
                 },
                 "variant_name": {
                     "type": "string"
+                },
+                "without_rice": {
+                    "type": "boolean"
                 }
             }
         },
@@ -2090,8 +2104,15 @@ const docTemplate = `{
                 "name": {
                     "type": "string"
                 },
+                "no_rice_discount": {
+                    "type": "integer"
+                },
                 "price": {
                     "type": "integer"
+                },
+                "rice_optional": {
+                    "description": "RiceOptional: kasir boleh memesan menu ini tanpa nasi; harganya dipotong NoRiceDiscount.",
+                    "type": "boolean"
                 },
                 "sort_order": {
                     "type": "integer"
@@ -2272,6 +2293,10 @@ const docTemplate = `{
                 },
                 "variant_name": {
                     "type": "string"
+                },
+                "without_rice": {
+                    "description": "dipesan tanpa nasi (harga sudah dipotong)",
+                    "type": "boolean"
                 }
             }
         },

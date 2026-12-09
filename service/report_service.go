@@ -223,6 +223,9 @@ func itemsText(items []models.OrderItem) string {
 		if it.VariantName != "" {
 			out += " (" + it.VariantName + ")"
 		}
+		if it.WithoutRice {
+			out += " tanpa nasi"
+		}
 		if it.Note != "" {
 			out += " [" + it.Note + "]"
 		}

@@ -214,7 +214,7 @@ Ringkasan endpoint (semua di bawah `/api`):
 | `POST` | `/auth/password` | Kasir |
 | `GET` | `/users` · `PUT /users/{id}/password` | Kasir (reset koki) |
 | `GET` | `/orders` (`?q=&date=&from=&to=&source=&status=`), `/orders/{id}` | Kasir, Koki (koki tanpa data uang) |
-| `POST` | `/orders` (`source`: `dine_in` + `table_number`, `takeaway` + `customer_name`, atau `grab` + `grab_order_id`; `payment_method`: `cash` atau `qris`) | Kasir |
+| `POST` | `/orders` (item boleh `without_rice: true` untuk menu `rice_optional`; `source`: `dine_in` + `table_number`, `takeaway` + `customer_name`, atau `grab` + `grab_order_id`; `payment_method`: `cash` atau `qris`) | Kasir |
 | `PUT` | `/orders/{id}` (ubah, hanya Menunggu) | Kasir |
 | `POST` | `/orders/{id}/cancel` (wajib alasan) | Kasir |
 | `PATCH` | `/orders/{id}/status` | Koki |

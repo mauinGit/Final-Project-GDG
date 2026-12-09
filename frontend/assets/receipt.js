@@ -115,6 +115,7 @@ const Receipt = (() => {
     L("-", "", "hr");
     for (const it of o.items || []) {
       L(it.menu_name + (it.variant_name ? " (" + it.variant_name + ")" : ""), "", "b");
+      if (it.without_rice) L("  - Tanpa nasi");
       L("  " + it.quantity + " x " + rp(it.price_at_order), rp(it.quantity * it.price_at_order));
       if (it.note) L("  * " + it.note);
     }
@@ -220,7 +221,7 @@ const Receipt = (() => {
     const close = modal(dlg);
     const bt = h("button", { type: "button" }, icon("bluetooth"), "Cetak Bluetooth");
     bt.addEventListener("click", () => printBluetooth(o, bt));
-    dlg.append(
+    App.fill(dlg,
       App.dialogHead(title, close),
       extra,
       h("div", { class: "receipt-scroll" }, view(o)),

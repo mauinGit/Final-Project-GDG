@@ -43,6 +43,7 @@ const Orders = (() => {
           h("span", { class: "oc-qty num" }, it.quantity + "×"),
           h("span", {}, it.menu_name,
             it.variant_name ? h("span", { class: "variant" }, " · " + it.variant_name) : null,
+            it.without_rice ? h("span", { class: "badge badge-norice" }, "Tanpa nasi") : null,
             it.note ? h("span", { class: "note" }, it.note) : null)))),
       o.status === "cancelled" && o.cancel_reason ? h("div", { class: "cancel-reason" }, "Alasan batal: " + o.cancel_reason) : null,
       extra,

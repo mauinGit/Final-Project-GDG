@@ -66,6 +66,15 @@ const App = (() => {
     return node;
   }
 
+  // fill menambahkan anak ke elemen yang sudah ada, melewati null/false (append bawaan menulisnya sebagai teks).
+  function fill(node, ...children) {
+    for (const c of children.flat(Infinity)) {
+      if (c === null || c === undefined || c === false) continue;
+      node.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    }
+    return node;
+  }
+
   const icon = (name, cls) => Icons.get(name, cls);
 
   /* ---------------- layar pembuka (logo) ---------------- */
@@ -217,7 +226,7 @@ const App = (() => {
     return new Promise((resolve) => {
       const dlg = h("dialog", { class: "dialog-sm" });
       const close = modal(dlg, (v) => resolve(!!v));
-      dlg.append(
+      fill(dlg,
         h("h2", {}, title),
         message ? h("p", { class: "muted" }, message) : null,
         h("div", { class: "dialog-actions" },
@@ -653,7 +662,7 @@ const App = (() => {
 
   return {
     rp, jam, noPesanan, tanggal, tglSingkat, tanggalJam, today, addDays, greeting,
-    $, h, icon, api, ApiError, upload, toast, modal, dialogHead, confirm, form, logout, me, poll, thumb,
+    $, h, fill, icon, api, ApiError, upload, toast, modal, dialogHead, confirm, form, logout, me, poll, thumb,
     ready, Sound, Queue, queueWidget, clock,
   };
 })();

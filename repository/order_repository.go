@@ -109,15 +109,15 @@ func (r *OrderRepository) Create(ctx context.Context, order *models.Order) (*mod
 
 func insertItems(ctx context.Context, tx pgx.Tx, orderID int64, items []models.OrderItem) error {
 	query := `INSERT INTO order_items
-	            (order_id, menu_item_id, menu_name, variant_id, variant_name, quantity, note, price_at_order)
-	          VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, NULLIF($7, ''), $8)
+	            (order_id, menu_item_id, menu_name, variant_id, variant_name, quantity, note, price_at_order, without_rice)
+	          VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6, NULLIF($7, ''), $8, $9)
 	          RETURNING id`
 	for i := range items {
 		items[i].OrderID = orderID
 		it := items[i]
 		if err := tx.QueryRow(ctx, query,
 			orderID, it.MenuItemID, it.MenuName, it.VariantID, it.VariantName,
-			it.Quantity, it.Note, it.PriceAtOrder).Scan(&items[i].ID); err != nil {
+			it.Quantity, it.Note, it.PriceAtOrder, it.WithoutRice).Scan(&items[i].ID); err != nil {
 			return err
 		}
 	}
@@ -360,7 +360,7 @@ func (r *OrderRepository) attachItems(ctx context.Context, orders []*models.Orde
 
 	rows, err := r.db.Query(ctx, `
 		SELECT id, order_id, COALESCE(menu_item_id, 0), menu_name, variant_id,
-		       COALESCE(variant_name, ''), quantity, COALESCE(note, ''), price_at_order
+		       COALESCE(variant_name, ''), quantity, COALESCE(note, ''), price_at_order, without_rice
 		FROM order_items WHERE order_id = ANY($1) ORDER BY id`, ids)
 	if err != nil {
 		return err
@@ -369,7 +369,7 @@ func (r *OrderRepository) attachItems(ctx context.Context, orders []*models.Orde
 	for rows.Next() {
 		var it models.OrderItem
 		if err := rows.Scan(&it.ID, &it.OrderID, &it.MenuItemID, &it.MenuName,
-			&it.VariantID, &it.VariantName, &it.Quantity, &it.Note, &it.PriceAtOrder); err != nil {
+			&it.VariantID, &it.VariantName, &it.Quantity, &it.Note, &it.PriceAtOrder, &it.WithoutRice); err != nil {
 			return err
 		}
 		o := index[it.OrderID]
@@ -393,14 +393,15 @@ func (r *OrderRepository) FindByID(ctx context.Context, id int64) (*models.Order
 // (termasuk yang nonaktif, agar service bisa memberi pesan yang tepat).
 func (r *OrderRepository) FindMenuPrices(ctx context.Context, ids []int64) (map[int64]models.MenuItem, error) {
 	rows, err := r.db.Query(ctx,
-		`SELECT id, name, price, is_active FROM menu_items WHERE id = ANY($1) AND deleted_at IS NULL`, ids)
+		`SELECT id, name, price, is_active, rice_optional, no_rice_discount
+		 FROM menu_items WHERE id = ANY($1) AND deleted_at IS NULL`, ids)
 	if err != nil {
 		return nil, err
 	}
 	result := make(map[int64]models.MenuItem)
 	for rows.Next() {
 		var m models.MenuItem
-		if err := rows.Scan(&m.ID, &m.Name, &m.Price, &m.IsActive); err != nil {
+		if err := rows.Scan(&m.ID, &m.Name, &m.Price, &m.IsActive, &m.RiceOptional, &m.NoRiceDiscount); err != nil {
 			rows.Close()
 			return nil, err
 		}

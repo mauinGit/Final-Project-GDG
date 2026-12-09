@@ -15,6 +15,8 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"FinalProjectBE/config"
 	"FinalProjectBE/database"
 	"FinalProjectBE/internal/testdb"
@@ -30,6 +32,13 @@ const (
 )
 
 func newServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv, _ := newServerPool(t)
+	return srv
+}
+
+// newServerPool seperti newServer, tetapi juga mengembalikan koneksi database untuk menyiapkan data.
+func newServerPool(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 	t.Helper()
 	if err := config.UseLocalTimezone(); err != nil {
 		t.Fatal(err)
@@ -54,7 +63,7 @@ func newServer(t *testing.T) *httptest.Server {
 	}
 	srv := httptest.NewServer(router)
 	t.Cleanup(srv.Close)
-	return srv
+	return srv, pool
 }
 
 // client meniru browser: menyimpan cookie dan tidak mengikuti redirect.
